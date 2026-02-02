@@ -2,36 +2,79 @@
  * ToolManager coordinates active tool and input dispatch.
  */
 class ToolManager {
-	constructor() {
+	/**
+	 * @param {Editor} editor
+	 */
+	constructor(editor) {
 		/** @type {ToolRegistry} */
 		this.registry = new ToolRegistry();
 		/** @type {Tool|null} */
 		this.active = null;
+		/** @type {Editor} */
+		this.editor = editor;
+		/** @type {ToolContext} */
+		this.context = new ToolContext();
+		this.context.doc = editor.document;
+		this.context.history = editor.document.history;
+		this.context.selection = editor.document.selection;
+		this.context.symmetry = editor.document.symmetry;
+		this.context.markup = editor.document.markupScene;
+		this.context.suggestions = editor.document.suggestions;
+		this.context.api = new ToolAPI(editor);
 	}
 
 	/**
 	 * Set active tool by id.
 	 * @param {string} toolId
 	 */
-	setActive(toolId) {}
+	setActive(toolId) {
+		const next = this.registry.get(toolId);
+		if (!next) return;
+		if (this.active && this.active.onDeactivate) {
+			this.active.onDeactivate(this.context);
+		}
+		this.active = next;
+		if (this.active.onActivate) {
+			this.active.onActivate(this.context);
+		}
+	}
 
 	/**
 	 * Handle pointer input event.
 	 * @param {PointerEvent} e
 	 */
-	handlePointer(e) {}
+	handlePointer(e) {
+		if (!this.active) return;
+		if (e.kind === 'pointerdown') this.active.onPointerDown?.(this.context, e);
+		if (e.kind === 'pointermove') this.active.onPointerMove?.(this.context, e);
+		if (e.kind === 'pointerup') this.active.onPointerUp?.(this.context, e);
+	}
 
 	/**
 	 * Handle keyboard input event.
 	 * @param {KeyboardEvent} e
 	 */
-	handleKey(e) {}
+	handleKey(e) {
+		if (!this.active) return;
+		if (e.kind === 'keydown') this.active.onKeyDown?.(this.context, e);
+		if (e.kind === 'keyup') this.active.onKeyUp?.(this.context, e);
+	}
 
 	/**
 	 * Set markup scope for tool UI overlays.
 	 * @param {string} scope
 	 */
-	setMarkupScope(scope) {}
+	setMarkupScope(scope) {
+		this.context.markup?.clear(scope);
+	}
+
+	/**
+	 * Initialize a tool when registered.
+	 * @param {Tool} tool
+	 */
+	initTool(tool) {
+		tool.onInit?.(this.context);
+	}
 }
 
 /**
@@ -47,13 +90,18 @@ class ToolRegistry {
 	 * Register a tool.
 	 * @param {Tool} tool
 	 */
-	register(tool) {}
+	register(tool) {
+		if (!tool?.metadata?.id) return;
+		this.tools.set(tool.metadata.id, tool);
+	}
 
 	/**
 	 * Unregister a tool by id.
 	 * @param {string} id
 	 */
-	unregister(id) {}
+	unregister(id) {
+		this.tools.delete(id);
+	}
 
 	/**
 	 * Get tool by id.
@@ -61,7 +109,7 @@ class ToolRegistry {
 	 * @returns {Tool|null}
 	 */
 	get(id) {
-		return null;
+		return this.tools.get(id) || null;
 	}
 
 	/**
@@ -69,7 +117,7 @@ class ToolRegistry {
 	 * @returns {Tool[]}
 	 */
 	list() {
-		return [];
+		return [...this.tools.values()];
 	}
 }
 
@@ -194,6 +242,8 @@ class ToolContext {
 		this.symmetry = null;
 		/** @type {MarkupScene} */
 		this.markup = null;
+		/** @type {SuggestionsBoard} */
+		this.suggestions = null;
 		/** @type {UIBridge} */
 		this.ui = null;
 		/** @type {CollabBridge} */
@@ -207,33 +257,82 @@ class ToolContext {
  * ToolAPI is the restricted interface for tool actions.
  */
 class ToolAPI {
-	constructor() {}
+	/**
+	 * @param {Editor} editor
+	 */
+	constructor(editor) {
+		this.editor = editor;
+	}
 
 	/**
 	 * Apply a tile patch to a layer.
 	 * @param {string} layer
 	 * @param {TilePatch} patch
 	 */
-	applyTilePatch(layer, patch) {}
+	applyTilePatch(layer, patch) {
+		if (!this.editor?.document?.history) return;
+		const doc = this.editor.document;
+		const grid = layer === 'floor' ? doc.floorGrid : layer === 'auto' ? doc.autoGrid : doc.manualGrid;
+		const before = grid.cloneRegion(patch.rect);
+		const event = new TilePatchEvent();
+		event.layer = layer;
+		event.before = before;
+		event.after = patch;
+		doc.history.push(event, doc);
+		this.editor.notifyChange();
+	}
 
 	/**
 	 * Create a new vector shape.
 	 * @param {VectorShape} shape
 	 */
-	createVectorShape(shape) {}
+	createVectorShape(shape) {
+		const doc = this.editor.document;
+		doc.vectorScene.shapes.push(shape);
+		const event = new VectorShapeEvent();
+		event.shapeId = shape.id;
+		event.before = null;
+		event.after = { ...shape };
+		doc.history.push(event, doc);
+		this.editor.notifyChange();
+	}
 
 	/**
 	 * Update a vector shape.
 	 * @param {string} id
 	 * @param {ShapeDelta} delta
 	 */
-	updateVectorShape(id, delta) {}
+	updateVectorShape(id, delta) {
+		const doc = this.editor.document;
+		const shape = doc.vectorScene.shapes.find(s => s.id === id);
+		if (!shape) return;
+		const before = { ...shape };
+		Object.assign(shape, delta);
+		const event = new VectorShapeEvent();
+		event.shapeId = id;
+		event.before = before;
+		event.after = delta;
+		doc.history.push(event, doc);
+		this.editor.notifyChange();
+	}
 
 	/**
 	 * Remove a vector shape.
 	 * @param {string} id
 	 */
-	removeVectorShape(id) {}
+	removeVectorShape(id) {
+		const doc = this.editor.document;
+		const index = doc.vectorScene.shapes.findIndex(s => s.id === id);
+		if (index < 0) return;
+		const shape = doc.vectorScene.shapes[index];
+		doc.vectorScene.shapes.splice(index, 1);
+		const event = new VectorShapeEvent();
+		event.shapeId = id;
+		event.before = { ...shape };
+		event.after = null;
+		doc.history.push(event, doc);
+		this.editor.notifyChange();
+	}
 
 	/**
 	 * Attach an effect to a shape.
@@ -241,19 +340,51 @@ class ToolAPI {
 	 * @param {string} effectNamespace
 	 * @param {object} params
 	 */
-	addVectorEffect(shapeId, effectNamespace, params) {}
+	addVectorEffect(shapeId, effectNamespace, params) {
+		const doc = this.editor.document;
+		const binding = new VectorEffectBinding();
+		binding.id = `${shapeId}:${effectNamespace}:${crypto.randomUUID()}`;
+		binding.shapeId = shapeId;
+		binding.effectNamespace = effectNamespace;
+		binding.params = params || {};
+		doc.vectorScene.bindings.push(binding);
+		const event = new VectorEffectEvent();
+		event.bindingId = binding.id;
+		event.before = null;
+		event.after = { ...binding };
+		doc.history.push(event, doc);
+		this.editor.notifyChange();
+	}
 
 	/**
 	 * Remove an effect binding by id.
 	 * @param {string} bindingId
 	 */
-	removeVectorEffect(bindingId) {}
+	removeVectorEffect(bindingId) {
+		const doc = this.editor.document;
+		const index = doc.vectorScene.bindings.findIndex(b => b.id === bindingId);
+		if (index < 0) return;
+		const binding = doc.vectorScene.bindings[index];
+		doc.vectorScene.bindings.splice(index, 1);
+		const event = new VectorEffectEvent();
+		event.bindingId = bindingId;
+		event.before = { ...binding };
+		event.after = null;
+		doc.history.push(event, doc);
+		this.editor.notifyChange();
+	}
 
 	/**
 	 * Queue a history event.
 	 * @param {Event} event
 	 */
-	queueEvent(event) {}
+	queueEvent(event) {
+		const doc = this.editor.document;
+		doc.history.push(event, doc);
+		this.editor.notifyChange();
+	}
 }
 
 export { ToolManager, ToolRegistry, Tool, ToolMetadata, ToolContext, ToolAPI };
+import { TilePatchEvent, VectorEffectEvent, VectorShapeEvent } from '@/model/History.js';
+import { VectorEffectBinding } from '@/model/VectorEffects.js';

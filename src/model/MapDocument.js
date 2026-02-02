@@ -1,25 +1,59 @@
+import { DEFAULTS, TILE_COLORS, TILE_IDS } from '@/model/SETTINGS.js';
+import { TileGrid } from '@/model/TileGrid.js';
+import { VectorScene, MarkupScene } from '@/model/VectorScene.js';
+import { Selection } from '@/model/Selection.js';
+import { LogicDocument } from '@/model/LogicDocument.js';
+import { packTPMV, unpackTPMV } from '@/model/TPMVSchema.js';
+
+const LAYER_TYPES = {
+	FLOOR: 'floor',
+	AUTO: 'auto',
+	MANUAL: 'manual'
+};
+
+const COLOR_KEY = (r, g, b) => (r << 16) | (g << 8) | b;
+
+const COLOR_TO_TILE = (() => {
+	const map = new Map();
+	for (const [id, color] of Object.entries(TILE_COLORS)) {
+		const key = COLOR_KEY(color.red, color.green, color.blue);
+		map.set(key, Number(id));
+	}
+	return map;
+})();
+
 /**
  * MapDocument is the authoritative in-memory representation of a map.
  * It owns layers, vector data, logic metadata, history, and collaboration state.
  */
 class MapDocument {
-	constructor() {
+	/**
+	 * @param {number} [width]
+	 * @param {number} [height]
+	 */
+	constructor(width = DEFAULTS.MAP_DIMENSIONS.x, height = DEFAULTS.MAP_DIMENSIONS.y) {
 		/** @type {string} */
 		this.id = '';
 		/** @type {MapMeta} */
 		this.meta = new MapMeta();
+		this.meta.width = width;
+		this.meta.height = height;
 		/** @type {TileGrid} */
-		this.floorGrid = null;
+		this.floorGrid = new TileGrid(width, height, LAYER_TYPES.FLOOR);
 		/** @type {TileGrid} */
-		this.autoGrid = null;
+		this.autoGrid = new TileGrid(width, height, LAYER_TYPES.AUTO);
 		/** @type {TileGrid} */
-		this.manualGrid = null;
+		this.manualGrid = new TileGrid(width, height, LAYER_TYPES.MANUAL);
 		/** @type {LogicDocument} */
-		this.logic = null;
+		this.logic = new LogicDocument();
 		/** @type {VectorScene} */
-		this.vectorScene = null;
+		this.vectorScene = new VectorScene();
 		/** @type {MarkupScene} */
-		this.markupScene = null;
+		this.markupScene = new MarkupScene();
+		/** @type {Selection} */
+		this.selection = new Selection();
+		/** @type {SuggestionsBoard} */
+		this.suggestions = new SuggestionsBoard();
 		/** @type {SymmetrySettings} */
 		this.symmetry = new SymmetrySettings();
 		/** @type {History} */
@@ -27,7 +61,7 @@ class MapDocument {
 		/** @type {CollabState} */
 		this.collab = null;
 		/** @type {DocumentEvents} */
-		this.events = null;
+		this.events = new DocumentEvents();
 	}
 
 	/**
@@ -35,7 +69,7 @@ class MapDocument {
 	 * @returns {ValidationReport}
 	 */
 	validate() {
-		return null;
+		return { valid: true, errors: [] };
 	}
 
 	/**
@@ -43,15 +77,183 @@ class MapDocument {
 	 * @returns {Uint8Array}
 	 */
 	exportTPMV() {
-		return new Uint8Array();
+		return packTPMV(this.toSerializable());
 	}
 
 	/**
 	 * Export to a TagPro-compatible PNG tilemap.
-	 * @returns {Blob}
+	 * @returns {Promise<Blob|null>}
 	 */
 	exportPNG() {
-		return null;
+		const { width, height } = this.meta;
+		const canvas = document.createElement('canvas');
+		canvas.width = width;
+		canvas.height = height;
+		const ctx = canvas.getContext('2d');
+		if (!ctx) return null;
+		const imageData = ctx.createImageData(width, height);
+		const data = imageData.data;
+		for (let y = 0; y < height; y++) {
+			for (let x = 0; x < width; x++) {
+				const tileId = this.composeTileAt(x, y);
+				const color = TILE_COLORS[tileId] || TILE_COLORS[TILE_IDS.BACKGROUND];
+				const idx = (y * width + x) * 4;
+				data[idx] = color.red;
+				data[idx + 1] = color.green;
+				data[idx + 2] = color.blue;
+				data[idx + 3] = color.alpha ?? 255;
+			}
+		}
+		ctx.putImageData(imageData, 0, 0);
+		return new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+	}
+
+	/**
+	 * Export TagPro logic JSON.
+	 * On error, push a SuggestionsBoard item for the UI popup.
+	 * @returns {object}
+	 */
+	exportJSON() {
+		try {
+			return this.logic.toJSON();
+		} catch (error) {
+			this.suggestions.add({
+				id: 'export-json-error',
+				title: 'Export failed',
+				message: error?.message || 'Unknown error during exportJSON.',
+				severity: 'error',
+				scope: 'export'
+			});
+			throw error;
+		}
+	}
+
+	/**
+	 * Import TagPro logic JSON into this document.
+	 * @param {object} json
+	 */
+	importJSON(json) {
+		this.logic.fromJSON(json);
+	}
+
+	/**
+	 * Import a TagPro PNG into the tile layers.
+	 * Unknown tiles map to background and generate suggestions.
+	 * @param {Blob|ImageData|HTMLImageElement|ImageBitmap} source
+	 * @returns {Promise<void>}
+	 */
+	async importPNG(source) {
+		const { width, height } = this.meta;
+		let imageData = null;
+		if (source instanceof ImageData) {
+			imageData = source;
+		} else {
+			const bitmap = source instanceof ImageBitmap
+				? source
+				: await createImageBitmap(source);
+			const canvas = document.createElement('canvas');
+			canvas.width = bitmap.width;
+			canvas.height = bitmap.height;
+			const ctx = canvas.getContext('2d');
+			if (!ctx) return;
+			ctx.drawImage(bitmap, 0, 0);
+			imageData = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
+		}
+		if (!imageData) return;
+
+		if (imageData.width !== width || imageData.height !== height) {
+			this.suggestions.add({
+				id: 'import-png-size-mismatch',
+				title: 'PNG size mismatch',
+				message: `PNG is ${imageData.width}x${imageData.height}, map is ${width}x${height}.`,
+				severity: 'error',
+				scope: 'import'
+			});
+			return;
+		}
+
+		const data = imageData.data;
+		for (let y = 0; y < height; y++) {
+			for (let x = 0; x < width; x++) {
+				const idx = (y * width + x) * 4;
+				const key = COLOR_KEY(data[idx], data[idx + 1], data[idx + 2]);
+				const tileId = COLOR_TO_TILE.get(key) ?? TILE_IDS.BACKGROUND;
+				if (!COLOR_TO_TILE.has(key)) {
+					this.suggestions.add({
+						id: `unknown-tile-${x}-${y}`,
+						title: 'Unknown tile color',
+						message: `Unknown color at (${x}, ${y}). Mapped to background.`,
+						severity: 'warning',
+						scope: 'import'
+					});
+				}
+				this.manualGrid.set(x, y, tileId);
+			}
+		}
+	}
+
+	/**
+	 * Serialize MapDocument to a plain object for TPMV packing.
+	 * @returns {object}
+	 */
+	toSerializable() {
+		return {
+			id: this.id,
+			meta: { ...this.meta },
+			layers: {
+				floor: this.floorGrid.toSerializable(),
+				auto: this.autoGrid.toSerializable(),
+				manual: this.manualGrid.toSerializable()
+			},
+			logic: this.logic.toJSON(),
+			vector: this.vectorScene.toSerializable(),
+			symmetry: { ...this.symmetry }
+		};
+	}
+
+	/**
+	 * Hydrate MapDocument from a serialized object.
+	 * @param {object} data
+	 * @returns {MapDocument}
+	 */
+	static fromSerializable(data) {
+		const width = data?.meta?.width ?? DEFAULTS.MAP_DIMENSIONS.x;
+		const height = data?.meta?.height ?? DEFAULTS.MAP_DIMENSIONS.y;
+		const doc = new MapDocument(width, height);
+		Object.assign(doc.meta, data.meta || {});
+		if (data.layers?.floor) doc.floorGrid = TileGrid.fromSerializable(data.layers.floor);
+		if (data.layers?.auto) doc.autoGrid = TileGrid.fromSerializable(data.layers.auto);
+		if (data.layers?.manual) doc.manualGrid = TileGrid.fromSerializable(data.layers.manual);
+		if (data.logic) doc.logic.fromJSON(data.logic);
+		if (data.vector) doc.vectorScene.fromSerializable(data.vector);
+		if (data.symmetry) Object.assign(doc.symmetry, data.symmetry);
+		return doc;
+	}
+
+	/**
+	 * Import TPMV bytes into a MapDocument.
+	 * @param {Uint8Array} bytes
+	 * @returns {MapDocument}
+	 */
+	static fromTPMV(bytes) {
+		const data = unpackTPMV(bytes);
+		return MapDocument.fromSerializable(data);
+	}
+
+	/**
+	 * Compose tile at a coordinate from floor/auto/manual layers.
+	 * @param {number} x
+	 * @param {number} y
+	 * @returns {number}
+	 */
+	composeTileAt(x, y) {
+		const floor = this.floorGrid.get(x, y);
+		const auto = this.autoGrid.get(x, y);
+		const manual = this.manualGrid.get(x, y);
+		if (manual && manual !== TILE_IDS.BACKGROUND) return manual;
+		if (auto && auto !== TILE_IDS.BACKGROUND) return auto;
+		if (floor && floor !== TILE_IDS.BACKGROUND) return floor;
+		return TILE_IDS.BACKGROUND;
 	}
 }
 
@@ -119,21 +321,81 @@ class DocumentEvents {
 	 * @param {string} name
 	 * @param {Function} handler
 	 */
-	on(name, handler) {}
+	on(name, handler) {
+		if (!this.listeners.has(name)) {
+			this.listeners.set(name, new Set());
+		}
+		this.listeners.get(name).add(handler);
+	}
 
 	/**
 	 * Unsubscribe from an event name.
 	 * @param {string} name
 	 * @param {Function} handler
 	 */
-	off(name, handler) {}
+	off(name, handler) {
+		const set = this.listeners.get(name);
+		if (!set) return;
+		set.delete(handler);
+		if (set.size === 0) this.listeners.delete(name);
+	}
 
 	/**
 	 * Emit an event to listeners.
 	 * @param {string} name
 	 * @param {any} payload
 	 */
-	emit(name, payload) {}
+	emit(name, payload) {
+		const set = this.listeners.get(name);
+		if (!set) return;
+		for (const handler of set) {
+			handler(payload);
+		}
+	}
 }
 
-export { MapDocument, MapMeta, SymmetrySettings, DocumentEvents };
+/**
+ * SuggestionsBoard stores validation and analysis items for the UI sidebar.
+ */
+class SuggestionsBoard {
+	constructor() {
+		/** @type {SuggestionItem[]} */
+		this.items = [];
+	}
+
+	/**
+	 * Add a suggestion item.
+	 * @param {SuggestionItem} item
+	 */
+	add(item) {
+		if (!item || !item.id) return;
+		const existing = this.items.findIndex(i => i.id === item.id);
+		if (existing >= 0) {
+			this.items[existing] = item;
+			return;
+		}
+		this.items.push(item);
+	}
+
+	/**
+	 * Remove a suggestion by id.
+	 * @param {string} id
+	 */
+	remove(id) {
+		this.items = this.items.filter(item => item.id !== id);
+	}
+
+	/**
+	 * Clear suggestions for a scope.
+	 * @param {string} scope
+	 */
+	clear(scope) {
+		if (!scope) {
+			this.items = [];
+			return;
+		}
+		this.items = this.items.filter(item => item.scope !== scope);
+	}
+}
+
+export { MapDocument, MapMeta, SymmetrySettings, DocumentEvents, SuggestionsBoard };

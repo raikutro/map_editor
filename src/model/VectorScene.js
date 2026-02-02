@@ -26,7 +26,12 @@ class VectorScene {
 	 * @param {string} id
 	 * @param {ShapeDelta} delta
 	 */
-	updateShape(id, delta) {}
+	updateShape(id, delta) {
+		const shape = this.shapes.find(s => s.id === id);
+		if (!shape || !delta) return;
+		const next = delta.after || delta;
+		Object.assign(shape, next);
+	}
 
 	/**
 	 * List effect bindings for a shape.
@@ -34,7 +39,27 @@ class VectorScene {
 	 * @returns {VectorEffectBinding[]}
 	 */
 	listBindings(shapeId) {
-		return [];
+		return this.bindings.filter(b => b.shapeId === shapeId);
+	}
+
+	/**
+	 * Serialize vector scene to plain data.
+	 * @returns {{shapes:VectorShape[], bindings:VectorEffectBinding[]}}
+	 */
+	toSerializable() {
+		return {
+			shapes: this.shapes,
+			bindings: this.bindings
+		};
+	}
+
+	/**
+	 * Hydrate vector scene from serialized data.
+	 * @param {{shapes:any[], bindings:any[]}} data
+	 */
+	fromSerializable(data) {
+		this.shapes = Array.isArray(data?.shapes) ? data.shapes : [];
+		this.bindings = Array.isArray(data?.bindings) ? data.bindings : [];
 	}
 }
 

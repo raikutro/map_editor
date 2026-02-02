@@ -12,4 +12,5 @@
  * @typedef {{minVersion:string, maxVersion:string}} EditorCompat
  * @typedef {{valid:boolean, errors:string[]}} ValidationReport
  * @typedef {{id:string, type:string, data:any}} MarkupElement
+ * @typedef {{id:string, title:string, message:string, severity:string, scope:string}} SuggestionItem
  */

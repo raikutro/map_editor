@@ -9,28 +9,72 @@ class History {
 		this.undo = [];
 		/** @type {HistoryBatch[]} */
 		this.redo = [];
+		/** @type {HistoryBatch|null} */
+		this.currentBatch = null;
 	}
 
 	/**
 	 * Begin a batch of events.
 	 * @param {string} label
 	 */
-	beginBatch(label) {}
+	beginBatch(label) {
+		if (this.currentBatch) return;
+		const batch = new HistoryBatch();
+		batch.label = label || 'Change';
+		this.currentBatch = batch;
+	}
 
 	/**
 	 * Commit the current batch.
 	 */
-	commitBatch() {}
+	commitBatch() {
+		if (!this.currentBatch) return;
+		if (this.currentBatch.events.length > 0) {
+			this.undo.push(this.currentBatch);
+			this.redo = [];
+		}
+		this.currentBatch = null;
+	}
 
 	/**
 	 * Undo the last batch.
 	 */
-	undo() {}
+	undo() {
+		const batch = this.undo.pop();
+		if (!batch) return;
+		if (!batch.doc) return;
+		for (let i = batch.events.length - 1; i >= 0; i--) {
+			batch.events[i].revert(batch.doc);
+		}
+		this.redo.push(batch);
+	}
 
 	/**
 	 * Redo the last undone batch.
 	 */
-	redo() {}
+	redo() {
+		const batch = this.redo.pop();
+		if (!batch) return;
+		if (!batch.doc) return;
+		for (const event of batch.events) {
+			event.apply(batch.doc);
+		}
+		this.undo.push(batch);
+	}
+
+	/**
+	 * Push and apply an event, recording into the active batch.
+	 * @param {Event} event
+	 * @param {MapDocument} doc
+	 */
+	push(event, doc) {
+		if (!this.currentBatch) {
+			this.beginBatch('Change');
+		}
+		this.currentBatch.doc = doc;
+		event.apply(doc);
+		this.currentBatch.events.push(event);
+	}
 }
 
 /**
@@ -46,13 +90,19 @@ class EventQueue {
 	 * Push a new event.
 	 * @param {Event} event
 	 */
-	push(event) {}
+	push(event) {
+		this.events.push(event);
+	}
 
 	/**
 	 * Replay a batch of events.
 	 * @param {HistoryBatch} batch
 	 */
-	replay(batch) {}
+	replay(batch) {
+		for (const event of batch.events) {
+			this.events.push(event);
+		}
+	}
 }
 
 /**
@@ -64,6 +114,8 @@ class HistoryBatch {
 		this.label = '';
 		/** @type {Event[]} */
 		this.events = [];
+		/** @type {MapDocument|null} */
+		this.doc = null;
 	}
 }
 
@@ -102,6 +154,24 @@ class TilePatchEvent extends Event {
 		/** @type {TilePatch} */
 		this.after = null;
 	}
+
+	/**
+	 * @param {MapDocument} doc
+	 */
+	apply(doc) {
+		const grid = resolveLayer(doc, this.layer);
+		if (!grid || !this.after) return;
+		grid.applyPatch(this.after);
+	}
+
+	/**
+	 * @param {MapDocument} doc
+	 */
+	revert(doc) {
+		const grid = resolveLayer(doc, this.layer);
+		if (!grid || !this.before) return;
+		grid.applyPatch(this.before);
+	}
 }
 
 /**
@@ -116,6 +186,22 @@ class VectorShapeEvent extends Event {
 		this.before = null;
 		/** @type {ShapeDelta} */
 		this.after = null;
+	}
+
+	/**
+	 * @param {MapDocument} doc
+	 */
+	apply(doc) {
+		if (!doc?.vectorScene) return;
+		doc.vectorScene.updateShape(this.shapeId, this.after);
+	}
+
+	/**
+	 * @param {MapDocument} doc
+	 */
+	revert(doc) {
+		if (!doc?.vectorScene) return;
+		doc.vectorScene.updateShape(this.shapeId, this.before);
 	}
 }
 
@@ -132,6 +218,22 @@ class VectorEffectEvent extends Event {
 		/** @type {EffectDelta} */
 		this.after = null;
 	}
+
+	/**
+	 * @param {MapDocument} doc
+	 */
+	apply(doc) {
+		if (!doc?.vectorScene) return;
+		updateBinding(doc.vectorScene, this.bindingId, this.after);
+	}
+
+	/**
+	 * @param {MapDocument} doc
+	 */
+	revert(doc) {
+		if (!doc?.vectorScene) return;
+		updateBinding(doc.vectorScene, this.bindingId, this.before);
+	}
 }
 
 /**
@@ -144,6 +246,62 @@ class MarkupEvent extends Event {
 		this.before = null;
 		/** @type {MarkupDelta} */
 		this.after = null;
+	}
+
+	/**
+	 * @param {MapDocument} doc
+	 */
+	apply(doc) {
+		if (!doc?.markupScene) return;
+		applyMarkupDelta(doc.markupScene, this.after);
+	}
+
+	/**
+	 * @param {MapDocument} doc
+	 */
+	revert(doc) {
+		if (!doc?.markupScene) return;
+		applyMarkupDelta(doc.markupScene, this.before);
+	}
+}
+
+/**
+ * Resolve a layer name to a TileGrid.
+ * @param {MapDocument} doc
+ * @param {string} layer
+ * @returns {TileGrid|null}
+ */
+function resolveLayer(doc, layer) {
+	if (!doc) return null;
+	if (layer === 'floor') return doc.floorGrid;
+	if (layer === 'auto') return doc.autoGrid;
+	if (layer === 'manual') return doc.manualGrid;
+	return null;
+}
+
+/**
+ * Apply a delta to a binding by id.
+ * @param {VectorScene} vectorScene
+ * @param {string} bindingId
+ * @param {EffectDelta} delta
+ */
+function updateBinding(vectorScene, bindingId, delta) {
+	if (!delta) return;
+	const binding = vectorScene.bindings.find(b => b.id === bindingId);
+	if (!binding) return;
+	const next = delta.after || delta;
+	Object.assign(binding, next);
+}
+
+/**
+ * Apply a markup delta to the scene.
+ * @param {MarkupScene} markupScene
+ * @param {MarkupDelta} delta
+ */
+function applyMarkupDelta(markupScene, delta) {
+	if (!delta) return;
+	if (delta.after && Array.isArray(delta.after.elements)) {
+		markupScene.elements = delta.after.elements;
 	}
 }
 

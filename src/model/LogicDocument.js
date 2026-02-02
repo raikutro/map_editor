@@ -11,8 +11,44 @@ class LogicDocument {
 		this.portals = {};
 		/** @type {Point[]} */
 		this.marsballs = [];
-		/** @type {{red: SpawnLogic[], blue: SpawnLogic[]}} */
-		this.spawnPoints = { red: [], blue: [] };
+		/** @type {SpawnPoints} */
+		this.spawnPoints = new SpawnPoints();
+		/** @type {MapInfo} */
+		this.info = new MapInfo();
+	}
+
+	/**
+	 * Convert to TagPro logic JSON object.
+	 * @returns {object}
+	 */
+	toJSON() {
+		return {
+			info: { ...this.info },
+			switches: this.switches,
+			fields: this.fields,
+			portals: this.portals,
+			marsballs: this.marsballs,
+			spawnPoints: {
+				red: this.spawnPoints.red,
+				blue: this.spawnPoints.blue
+			}
+		};
+	}
+
+	/**
+	 * Load from TagPro logic JSON object.
+	 * @param {object} json
+	 */
+	fromJSON(json) {
+		if (!json || typeof json !== 'object') return;
+		if (json.info) Object.assign(this.info, json.info);
+		this.switches = json.switches || {};
+		this.fields = json.fields || {};
+		this.portals = json.portals || {};
+		this.marsballs = json.marsballs || [];
+		this.spawnPoints = new SpawnPoints();
+		if (json.spawnPoints?.red) this.spawnPoints.red = json.spawnPoints.red;
+		if (json.spawnPoints?.blue) this.spawnPoints.blue = json.spawnPoints.blue;
 	}
 }
 
@@ -21,7 +57,7 @@ class LogicDocument {
  */
 class SwitchLogic {
 	constructor() {
-		/** @type {{pos: Point}[]} */
+		/** @type {ToggleTarget[]} */
 		this.toggle = [];
 		/** @type {number} */
 		this.timer = 0;
@@ -51,6 +87,46 @@ class PortalLogic {
 }
 
 /**
+ * SpawnPoints stores team spawn lists.
+ */
+class SpawnPoints {
+	constructor() {
+		/** @type {SpawnLogic[]} */
+		this.red = [];
+		/** @type {SpawnLogic[]} */
+		this.blue = [];
+	}
+}
+
+/**
+ * MapInfo contains JSON info fields.
+ */
+class MapInfo {
+	constructor() {
+		/** @type {string} */
+		this.name = '';
+		/** @type {string} */
+		this.author = '';
+		/** @type {string} */
+		this.gameMode = '';
+		/** @type {boolean} */
+		this.flagsArePotatoes = false;
+		/** @type {number} */
+		this.potatoTime = 0;
+	}
+}
+
+/**
+ * ToggleTarget describes a switch toggle target.
+ */
+class ToggleTarget {
+	constructor() {
+		/** @type {Point} */
+		this.pos = null;
+	}
+}
+
+/**
  * SpawnLogic describes a spawn point and radius.
  */
 class SpawnLogic {
@@ -66,4 +142,13 @@ class SpawnLogic {
 	}
 }
 
-export { LogicDocument, SwitchLogic, FieldLogic, PortalLogic, SpawnLogic };
+export {
+	LogicDocument,
+	SwitchLogic,
+	FieldLogic,
+	PortalLogic,
+	SpawnPoints,
+	MapInfo,
+	ToggleTarget,
+	SpawnLogic
+};

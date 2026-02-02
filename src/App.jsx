@@ -1,41 +1,41 @@
-import { useEffect, useRef } from 'react'
+import { useEditor, EditorProvider } from '@/EditorContext.jsx';
 import '@/main.css'
 
 import Menu from '@/Menu';
-import { Editor } from '@/model';
+import MapView from '@/MapView.jsx';
+import SuggestionsSidebar from '@/SuggestionsSidebar.jsx';
 
-export default function App() {
-	const editorRef = useRef(null);
+function AppBody() {
+	const { editor, snapshot } = useEditor();
 
-	useEffect(() => {
-		editorRef.current = new Editor();
-	}, []);
+	void editor;
+	const doc = snapshot.doc;
+	const version = snapshot.version;
+	const exportErrors = doc.suggestions.items.filter(
+		item => item.scope === 'export' && item.severity === 'error'
+	);
+	const handleToolPointer = (event) => {
+		editor.toolManager.handlePointer(event);
+	};
+	const tools = editor.toolManager.registry.list();
+	const activeToolId = editor.toolManager.active?.metadata?.id;
 
 	return (
 		<div className="container-fluid main-container">
 			<div className="tool-container sub-container">
 				<Menu />
 				<div className="tool-box tile-container">
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
+					{tools.map(tool => (
+						<button
+							key={tool.metadata.id}
+							type="button"
+							className={`tile-btn tool-btn ${activeToolId === tool.metadata.id ? 'active' : ''}`}
+							onClick={() => editor.toolManager.setActive(tool.metadata.id)}
+							title={tool.metadata.name}
+						>
+							<span className="tool-btn-label">{tool.metadata.name}</span>
+						</button>
+					))}
 				</div>
 				<hr />
 				<div className="layers-container">
@@ -114,17 +114,25 @@ export default function App() {
 				<hr/>
 			</div>
 			<div className="map-container sub-container">
-				<div className="tilemap">
-					<div className="layer">
-						<div className="tile">x</div>
-						<div className="tile">x</div>
+				<MapView doc={doc} version={version} onToolPointer={handleToolPointer} />
+				{exportErrors.length > 0 && (
+					<div className="suggestion-popup">
+						<div className="suggestion-popup-title">Export error</div>
+						<div className="suggestion-popup-message">
+							{exportErrors[0].message}
+						</div>
 					</div>
-					<div className="layer">
-						<div className="tile">x</div>
-						<div className="tile">x</div>
-					</div>
-				</div>
+				)}
 			</div>
+			<SuggestionsSidebar suggestions={doc.suggestions} />
 		</div>
-	)
-};
+	);
+}
+
+export default function App() {
+	return (
+		<EditorProvider>
+			<AppBody />
+		</EditorProvider>
+	);
+}

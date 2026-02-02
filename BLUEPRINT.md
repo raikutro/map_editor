@@ -41,6 +41,7 @@ class MapDocument {
   +LogicDocument logic
   +VectorScene vectorScene
   +MarkupScene markupScene
+  +SuggestionsBoard suggestions
   +SymmetrySettings symmetry
   +History history
   +CollabState collab
@@ -48,6 +49,7 @@ class MapDocument {
   +validate(): ValidationReport
   +exportTPMV(): TPMVFile
   +exportPNG(): PNGBlob
+  +exportJSON(): object
 }
 
 class MapMeta {
@@ -88,6 +90,13 @@ class MarkupScene {
   +clear(scope)
 }
 
+class SuggestionsBoard {
+  +SuggestionItem[] items
+  +add(item)
+  +remove(id)
+  +clear(scope)
+}
+
 class SymmetrySettings {
   +SymmetryMode mode
   +SymmetryAxis axis
@@ -100,6 +109,7 @@ MapDocument --> TileGrid : floor/auto/manual
 MapDocument --> LogicDocument
 MapDocument --> VectorScene
 MapDocument --> MarkupScene
+MapDocument --> SuggestionsBoard
 MapDocument --> SymmetrySettings
 ```
 
@@ -141,11 +151,13 @@ class VectorEffectBinding {
   +string effectNamespace
   +EffectParams params
   +EffectRuntimeState state
+  +EffectState defaultState
 }
 
 class VectorEffect {
   <<interface>>
   +metadata: EffectMetadata
+  +defaultState: EffectState
   +onInit(ctx)
   +onAttach(ctx, shapeId)
   +onDetach(ctx, shapeId)
@@ -180,47 +192,58 @@ VectorEffectBinding --> VectorShape
 ```mermaid
 classDiagram
 class LogicDocument {
-  +PortalLogic[] portals
-  +GateLogic[] gates
-  +SpawnLogic[] spawns
-  +SwitchLogic[] switches
-  +Map<string, TileLogic> tileLogic
+  +Record<PosKey, SwitchLogic> switches
+  +Record<PosKey, FieldLogic> fields
+  +Record<PosKey, PortalLogic> portals
+  +Point[] marsballs
+  +SpawnPoints spawnPoints
+  +MapInfo info
 }
 
-class TileLogic {
-  +string tileId
-  +Map<string, any> props
-}
-
-class PortalLogic {
-  +string id
-  +Point[] tiles
-  +string linkId
-  +float cooldown
-}
-
-class GateLogic {
-  +string id
-  +GateColor color
-}
-
-class SpawnLogic {
-  +Point center
-  +float radius
-  +Team team
+class MapInfo {
+  +string name
+  +string author
+  +string gameMode
+  +bool flagsArePotatoes
+  +int potatoTime
 }
 
 class SwitchLogic {
-  +string id
-  +string gateId
-  +float cooldown
+  +ToggleTarget[] toggle
+  +int timer
 }
 
-LogicDocument --> TileLogic
-LogicDocument --> PortalLogic
-LogicDocument --> GateLogic
-LogicDocument --> SpawnLogic
+class ToggleTarget {
+  +Point pos
+}
+
+class FieldLogic {
+  +string defaultState
+}
+
+class PortalLogic {
+  +Point destination
+  +int cooldown
+}
+
+class SpawnPoints {
+  +SpawnLogic[] red
+  +SpawnLogic[] blue
+}
+
+class SpawnLogic {
+  +int x
+  +int y
+  +int radius
+  +int weight
+}
+
+LogicDocument --> MapInfo
 LogicDocument --> SwitchLogic
+LogicDocument --> FieldLogic
+LogicDocument --> PortalLogic
+LogicDocument --> SpawnPoints
+SpawnPoints --> SpawnLogic
 ```
 
 ### 2.3 Tools & plugin system
@@ -276,6 +299,7 @@ class ToolContext {
   +Selection selection
   +SymmetrySettings symmetry
   +MarkupScene markup
+  +SuggestionsBoard suggestions
   +UIBridge ui
   +CollabBridge collab
   +ToolAPI api
@@ -494,6 +518,11 @@ All built-ins live in the same plugin format to keep parity with user tools.
 - `ctx.tiles.sample(layer, region)` reads tiles for analysis.
 - `ctx.vector.getShape(shapeId)` provides immutable geometry snapshot.
 - `ctx.history.push(event)` enforces undo consistency.
+- **Execution model**: Effects run only on vector element changes (no continuous polling by default).
+- **State model**: Each effect defines `defaultState`; vector elements store per-effect state instances only.
+- **Multiplicity**: Multiple effects can attach to one vector element; one effect can attach to many elements.
+- **Purity**: Vector element → VectorEffect → auto layer pipeline is pure; undo/redo tracks shape data + per-effect state only.
+- **Lifecycle**: Vector elements emit change/delete events consumed by attached effects.
 
 ---
 
@@ -530,6 +559,7 @@ Selections work for both manual tiles and vector shapes. Tools receive selection
 ### 8.2 .png (TagPro map)
 - Export uses composed layer stack.
 - Vector data is not stored in PNG.
+- TagPro PNG/JSON map pairs do not have versioning.
 ### 8.3 TagPro .json (logic)
 - Export a separate logic file that pairs with the PNG for TagPro.
 - Gate color is stored as tile types in-editor, but exported as standard gate tiles with color data in logic.
@@ -597,8 +627,13 @@ TagPro PNG hex colors (reference):
 - Fields defaultState allowed values: `red`, `blue`, `on`, `off` (omit defaults to `off`).
 - Switch `timer`: `> 0` is seconds to turn off after last activation; `0` ignores timer; `< 0` stays on.
 - Portal `cooldown`: default `20000` ms; `0` removes cooldown; destination can be one-way.
+- Portal `destination` is optional (one-way portals allowed).
 - Spawn points: `radius` and `weight` affect weighted random spawn within radius.
 - Potatoes: `info.flagsArePotatoes` and `info.potatoTime` or use potato tiles directly.
+
+### 8.6 Unknown tiles
+- Unknown tile colors map to Background on import.
+- User is notified when unknown tiles are encountered.
 
 ---
 
@@ -607,7 +642,7 @@ TagPro PNG hex colors (reference):
 - Host creates session with password via **socket.io**.
 - Remote users join and see colored cursors + usernames.
 - Real-time events broadcast: tool events, history events, selection, cursor.
-- Conflict policy: last-write-wins for tiles, deterministic ordering for shape edits.
+- Conflict handling: real-time only, no explicit conflict resolution yet.
 
 ---
 
@@ -635,12 +670,48 @@ TagPro PNG hex colors (reference):
 ## 12. Open Decisions (for early alignment)
 - Tile ID schema + palette configuration.
 - SVG vs Canvas hybrid for markup/tool modals.
-- Effect execution cadence: on change vs incremental streaming.
 - Worker message protocol details (event schema, batching, backpressure).
 
 ## 13. Worker Execution Model (Tools + Effects)
 - **Security boundary**: All tools and VectorEffects run inside a single dedicated Web Worker.
+- **Lifecycle**: Worker is created at app start and terminated at app close.
 - **Host ↔ Worker**: Communication via structured messages (postMessage), using a defined protocol for events, commands, and data snapshots.
 - **Responsibility split**:
   - Host owns DOM, rendering, input capture, and authoritative document state.
   - Worker executes tool/effect logic, produces standardized events/patches for the host to apply/undo.
+- **Errors**: Worker errors are forwarded to host and logged to the console (initially).
+- **Access**: Tools/effects can call the full tile/vector manipulation APIs exposed by the document.
+
+## 14. Rendering Model
+- **Tiles**: Canvas for floor/auto/manual layers; wall tiles should render with bleed blending (see legacy quadrant logic).
+- **Vectors/Markup**: SVG DOM overlays.
+- Max map size: 3600 tiles total (performance constraints are mild).
+
+## 15. Vector Editing UX
+- Shapes are lines/rectangles/circles only, with full vector-editing affordances.
+- Grid snapping is always on; snapping targets tile centers.
+- Each vector element is wrapped in a group to allow effects to add child visuals cleanly.
+
+## 16. Validation & Suggestions UI
+- Right sidebar with expandable cards for errors/suggestions.
+- Tools and VectorEffects can push structured items into this UI.
+- Export errors (e.g., `exportJSON`) should push a suggestion item and surface a popup.
+
+SuggestionItem schema (example):
+```json
+{
+  "id": "export-json-error-001",
+  "title": "Export failed",
+  "message": "Portal destination is missing for 15,1.",
+  "severity": "error",
+  "scope": "export"
+}
+```
+
+## 17. Storage
+- LocalStorage used up to browser limits (no custom cap).
+
+## 18. Plugin Trust
+- Plugins may be signed or unsigned.
+- Signed plugins are verified using a maintainer public key.
+- Unsigned plugins show a warning before install.

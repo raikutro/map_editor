@@ -6,11 +6,15 @@ class VectorEffectBinding {
 		/** @type {string} */
 		this.id = '';
 		/** @type {string} */
+		this.shapeId = '';
+		/** @type {string} */
 		this.effectNamespace = '';
 		/** @type {object} */
 		this.params = {};
 		/** @type {object} */
 		this.state = {};
+		/** @type {object} */
+		this.defaultState = {};
 	}
 }
 
@@ -21,6 +25,8 @@ class VectorEffect {
 	constructor() {
 		/** @type {EffectMetadata} */
 		this.metadata = new EffectMetadata();
+		/** @type {object} */
+		this.defaultState = {};
 	}
 
 	/**
