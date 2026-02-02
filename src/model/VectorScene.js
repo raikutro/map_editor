@@ -13,13 +13,25 @@ class VectorScene {
 	 * Add a shape to the scene.
 	 * @param {VectorShape} shape
 	 */
-	addShape(shape) {}
+	addShape(shape) {
+		if (!shape) return;
+		const existing = this.shapes.find(entry => entry.id === shape.id);
+		if (existing) {
+			Object.assign(existing, shape);
+			return;
+		}
+		this.shapes.push(shape);
+	}
 
 	/**
 	 * Remove a shape by id.
 	 * @param {string} id
 	 */
-	removeShape(id) {}
+	removeShape(id) {
+		const index = this.shapes.findIndex(shape => shape.id === id);
+		if (index < 0) return;
+		this.shapes.splice(index, 1);
+	}
 
 	/**
 	 * Update a shape by id.

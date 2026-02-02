@@ -57,12 +57,24 @@ class MapDocument {
 		this.selection = new Selection();
 		/** @type {number} */
 		this.currentTileId = TILE_IDS.WALL;
-		/** @type {{floor:boolean, manual:boolean, auto:boolean}} */
-		this.layerVisibility = { floor: true, manual: true, auto: true };
+		/** @type {{floor:boolean, manual:boolean, auto:boolean, vector:boolean}} */
+		this.layerVisibility = { floor: true, manual: true, auto: true, vector: true };
 		/** @type {SuggestionsBoard} */
 		this.suggestions = new SuggestionsBoard();
 		/** @type {SymmetrySettings} */
 		this.symmetry = new SymmetrySettings();
+		/** @type {{start:{x:number,y:number}, end:{x:number,y:number}, tileId:number}|null} */
+		this.previewLine = null;
+		/** @type {{start:{x:number,y:number}, end:{x:number,y:number}, tileId:number, filled?:boolean}|null} */
+		this.previewRect = null;
+		/** @type {{points:{x:number,y:number,tileId:number}[]}|null} */
+		this.previewFill = null;
+		/** @type {{start:{x:number,y:number}, end:{x:number,y:number}}|null} */
+		this.previewVectorLine = null;
+		/** @type {{start:{x:number,y:number}, end:{x:number,y:number}}|null} */
+		this.previewVectorRect = null;
+		/** @type {{start:{x:number,y:number}, end:{x:number,y:number}}|null} */
+		this.previewVectorSelectRect = null;
 		/** @type {History} */
 		this.history = null;
 		/** @type {CollabState} */

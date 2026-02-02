@@ -315,7 +315,7 @@ class ToolAPI {
 	 */
 	createVectorShape(shape) {
 		const doc = this.editor.document;
-		doc.vectorScene.shapes.push(shape);
+		doc.vectorScene.addShape(shape);
 		const event = new VectorShapeEvent();
 		event.shapeId = shape.id;
 		event.before = null;
@@ -349,10 +349,9 @@ class ToolAPI {
 	 */
 	removeVectorShape(id) {
 		const doc = this.editor.document;
-		const index = doc.vectorScene.shapes.findIndex(s => s.id === id);
-		if (index < 0) return;
-		const shape = doc.vectorScene.shapes[index];
-		doc.vectorScene.shapes.splice(index, 1);
+		const shape = doc.vectorScene.shapes.find(s => s.id === id);
+		if (!shape) return;
+		doc.vectorScene.removeShape(id);
 		const event = new VectorShapeEvent();
 		event.shapeId = id;
 		event.before = { ...shape };

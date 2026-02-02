@@ -193,6 +193,14 @@ class VectorShapeEvent extends Event {
 	 */
 	apply(doc) {
 		if (!doc?.vectorScene) return;
+		if (this.after === null) {
+			doc.vectorScene.removeShape(this.shapeId);
+			return;
+		}
+		if (this.before === null) {
+			doc.vectorScene.addShape({ ...this.after });
+			return;
+		}
 		doc.vectorScene.updateShape(this.shapeId, this.after);
 	}
 
@@ -201,6 +209,14 @@ class VectorShapeEvent extends Event {
 	 */
 	revert(doc) {
 		if (!doc?.vectorScene) return;
+		if (this.before === null) {
+			doc.vectorScene.removeShape(this.shapeId);
+			return;
+		}
+		if (this.after === null) {
+			doc.vectorScene.addShape({ ...this.before });
+			return;
+		}
 		doc.vectorScene.updateShape(this.shapeId, this.before);
 	}
 }
@@ -287,6 +303,18 @@ function resolveLayer(doc, layer) {
  */
 function updateBinding(vectorScene, bindingId, delta) {
 	if (!delta) return;
+	if (delta.after === null) {
+		const index = vectorScene.bindings.findIndex(b => b.id === bindingId);
+		if (index >= 0) vectorScene.bindings.splice(index, 1);
+		return;
+	}
+	if (delta.before === null) {
+		const existing = vectorScene.bindings.find(b => b.id === bindingId);
+		if (!existing && delta.after) {
+			vectorScene.bindings.push({ ...delta.after });
+			return;
+		}
+	}
 	const binding = vectorScene.bindings.find(b => b.id === bindingId);
 	if (!binding) return;
 	const next = delta.after || delta;

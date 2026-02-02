@@ -11,7 +11,9 @@ export default function Menu({
 	activeToolId,
 	onHotkeyChange,
 	onVisibilityChange,
-	onCaptureChange
+	onCaptureChange,
+	toolOrder,
+	onMoveTool
 }) {
 	const [showToolsModal, setShowToolsModal] = useState(false);
 	const [showMetadataModal, setShowMetadataModal] = useState(false);
@@ -40,6 +42,7 @@ export default function Menu({
 	const [storageSearch, setStorageSearch] = useState('');
 	const [fortunateId, setFortunateId] = useState('');
 	const hasAutoLoadedRef = useRef(false);
+	const metadataInitRef = useRef(false);
 	const {
 		refreshStorageState,
 		saveCurrentMap,
@@ -93,7 +96,8 @@ export default function Menu({
 	}, [captureToolId, onCaptureChange]);
 
 	useEffect(() => {
-		if (!showMetadataModal || !doc) return;
+		if (!showMetadataModal || !doc || metadataInitRef.current) return;
+		metadataInitRef.current = true;
 		setMetaForm({
 			name: doc.meta?.name || '',
 			author: doc.meta?.author || '',
@@ -103,6 +107,11 @@ export default function Menu({
 		});
 		setMetaError('');
 	}, [showMetadataModal, doc]);
+
+	useEffect(() => {
+		if (showMetadataModal) return;
+		metadataInitRef.current = false;
+	}, [showMetadataModal]);
 
 	useEffect(() => {
 		if (!showResizeModal || !doc) return;
@@ -144,8 +153,7 @@ export default function Menu({
 
 	const filteredTools = useMemo(() => {
 		const query = search.trim().toLowerCase();
-		if (!query) return tools;
-		return tools.filter((tool) => {
+		const scoped = !query ? tools : tools.filter((tool) => {
 			const fields = [
 				tool.metadata.name,
 				tool.metadata.id,
@@ -155,7 +163,18 @@ export default function Menu({
 			].filter(Boolean).join(' ').toLowerCase();
 			return fields.includes(query);
 		});
-	}, [tools, search]);
+		const namespaces = scoped.map(tool => tool.metadata.namespace || tool.metadata.id);
+		const ordered = normalizeToolOrder(toolOrder, namespaces);
+		const index = new Map(ordered.map((name, idx) => [name, idx]));
+		return [...scoped].sort((a, b) => {
+			const aName = a.metadata.namespace || a.metadata.id;
+			const bName = b.metadata.namespace || b.metadata.id;
+			const ai = index.has(aName) ? index.get(aName) : Number.MAX_SAFE_INTEGER;
+			const bi = index.has(bName) ? index.get(bName) : Number.MAX_SAFE_INTEGER;
+			if (ai !== bi) return ai - bi;
+			return a.metadata.name.localeCompare(b.metadata.name);
+		});
+	}, [tools, search, toolOrder]);
 
 	const conflictMap = useMemo(() => {
 		const map = new Map();
@@ -166,6 +185,20 @@ export default function Menu({
 		});
 		return map;
 	}, [hotkeys]);
+
+	const orderedNamespaces = useMemo(() => {
+		const namespaces = filteredTools.map(tool => tool.metadata.namespace || tool.metadata.id);
+		return normalizeToolOrder(toolOrder, namespaces);
+	}, [filteredTools, toolOrder]);
+
+	function normalizeToolOrder(order, namespaces) {
+		const set = new Set(namespaces);
+		const next = (order || []).filter(name => set.has(name));
+		namespaces.forEach((name) => {
+			if (!next.includes(name)) next.push(name);
+		});
+		return next;
+	}
 
 	return (
 		<div className="map-menu-options mb-2">
@@ -201,7 +234,7 @@ export default function Menu({
 				</ul>
 			</div>
 			{showToolsModal && (
-				<div className="tools-modal-backdrop" onClick={() => setShowToolsModal(false)}>
+				<div className="tools-modal-backdrop">
 					<div className="tools-modal" onClick={(event) => event.stopPropagation()}>
 						<div className="tools-modal-header">
 							<h3>Tool Hotkeys</h3>
@@ -221,8 +254,12 @@ export default function Menu({
 								const conflicts = combo && (conflictMap.get(combo)?.length || 0) > 1;
 								const isCapturing = captureToolId === tool.metadata.id;
 								const isVisible = visibility?.[tool.metadata.id] !== false;
+								const namespace = tool.metadata.namespace || tool.metadata.id;
+								const orderIndex = orderedNamespaces.indexOf(namespace);
+								const isFirst = orderIndex <= 0;
+								const isLast = orderIndex < 0 || orderIndex >= orderedNamespaces.length - 1;
 								return (
-									<div key={tool.metadata.id} className={`tool-card ${activeToolId === tool.metadata.id ? 'active' : ''}`}>
+									<div key={tool.metadata.id} className="tool-card">
 										<div className="tool-card-header">
 											<div className="tool-card-title">{tool.metadata.name || tool.metadata.id}</div>
 											<div className="tool-card-actions">
@@ -253,6 +290,24 @@ export default function Menu({
 													)}
 												</div>
 												<div className="tool-card-col tool-card-col-actions">
+													<div className="tool-card-order">
+														<button
+															type="button"
+															className="tool-card-move"
+															disabled={isFirst}
+															onClick={() => onMoveTool?.(namespace, 'up')}
+														>
+															Move up
+														</button>
+														<button
+															type="button"
+															className="tool-card-move"
+															disabled={isLast}
+															onClick={() => onMoveTool?.(namespace, 'down')}
+														>
+															Move down
+														</button>
+													</div>
 													<button
 														type="button"
 														className="tool-card-settings"
@@ -282,7 +337,7 @@ export default function Menu({
 				</div>
 			)}
 			{showMetadataModal && (
-				<div className="tools-modal-backdrop" onClick={() => setShowMetadataModal(false)}>
+				<div className="tools-modal-backdrop">
 					<div className="metadata-modal storage-modal" onClick={(event) => event.stopPropagation()}>
 						<div className="tools-modal-header">
 							<h3>Map Metadata</h3>
@@ -315,58 +370,40 @@ export default function Menu({
 							</label>
 							<div className="form-group">
 								<label>Map Settings</label>
-								<div className="radio-group">
-									<label className="radioLabel" title="Red versus blue, no gravity">
-										<input
-											type="radio"
-											name="gameMode"
-											className="form-control"
-											value="normal"
-											checked={metaForm.gameMode === 'normal'}
+								<label className="metadata-field">
+									<div className="input-group">
+										<span className="input-group-text">Game Mode</span>
+										<select
+											className="form-select"
+											value={metaForm.gameMode}
 											onChange={(event) => setMetaForm(prev => ({ ...prev, gameMode: event.target.value }))}
-										/>
-										<span className="radioSpan">Normal</span>
-									</label>
-									<label className="radioLabel" title="Free-for-all, gravity enabled">
-										<input
-											type="radio"
-											name="gameMode"
-											className="form-control"
-											value="gravity"
-											checked={metaForm.gameMode === 'gravity'}
-											onChange={(event) => setMetaForm(prev => ({ ...prev, gameMode: event.target.value }))}
-										/>
-										<span className="radioSpan">Gravity</span>
-									</label>
-									<label className="radioLabel" title="Red versus blue, gravity enabled">
-										<input
-											type="radio"
-											name="gameMode"
-											className="form-control"
-											value="gravityCTF"
-											checked={metaForm.gameMode === 'gravityCTF'}
-											onChange={(event) => setMetaForm(prev => ({ ...prev, gameMode: event.target.value }))}
-										/>
-										<span className="radioSpan">Team Gravity</span>
-									</label>
-								</div>
+										>
+											<option value="normal">Normal (Red vs Blue, no gravity)</option>
+											<option value="gravity">Gravity (FFA, gravity enabled)</option>
+											<option value="gravityCTF">Team Gravity (Red vs Blue, gravity enabled)</option>
+										</select>
+									</div>
+								</label>
 								<div>
 									<label className="radioLabel inline" title="Hold time limit for any potatoes in milliseconds">
-										Potato Timer (milliseconds):
-										<input
-											type="text"
-											inputMode="numeric"
-											pattern="[0-9]*"
-											placeholder="0"
-											value={metaForm.potatoTime}
-											onChange={(event) => {
-												setMetaForm(prev => ({
-													...prev,
-													potatoTime: event.target.value
-												}));
-												setMetaError('');
-											}}
-										/>
+										<div className="input-group">
+											<span className="input-group-text">Potato Timer (ms)</span>
+											<input
+												type="text"
+												className="form-control"
+												inputMode="numeric"
+												pattern="[0-9]*"
+												placeholder="0"
+												value={metaForm.potatoTime}
+												onChange={(event) => {
+													setMetaForm(prev => ({
+														...prev,
+														potatoTime: event.target.value
+													}));
+													setMetaError('');
+												}}
+											/>
+										</div>
 									</label>
 								</div>
 							</div>
@@ -402,7 +439,7 @@ export default function Menu({
 				</div>
 			)}
 			{showResizeModal && (
-				<div className="tools-modal-backdrop" onClick={() => setShowResizeModal(false)}>
+				<div className="tools-modal-backdrop">
 					<div className="metadata-modal" onClick={(event) => event.stopPropagation()}>
 						<div className="tools-modal-header">
 							<h3>Resize Map</h3>
@@ -463,7 +500,7 @@ export default function Menu({
 				</div>
 			)}
 			{showStorageModal && (
-				<div className="tools-modal-backdrop" onClick={() => setShowStorageModal(false)}>
+				<div className="tools-modal-backdrop">
 					<div className="metadata-modal" onClick={(event) => event.stopPropagation()}>
 						<div className="tools-modal-header">
 							<h3>Local Storage</h3>
@@ -563,7 +600,7 @@ export default function Menu({
 				</div>
 			)}
 			{showFormatModal && (
-				<div className="tools-modal-backdrop" onClick={() => setShowFormatModal(false)}>
+				<div className="tools-modal-backdrop">
 					<div className="metadata-modal" onClick={(event) => event.stopPropagation()}>
 						<div className="tools-modal-header">
 							<h3>PNG / JSON</h3>
@@ -639,7 +676,7 @@ export default function Menu({
 				</div>
 			)}
 			{showFortunateModal && (
-				<div className="tools-modal-backdrop" onClick={() => setShowFortunateModal(false)}>
+				<div className="tools-modal-backdrop">
 					<div className="metadata-modal" onClick={(event) => event.stopPropagation()}>
 						<div className="tools-modal-header">
 							<h3>FortunateMaps</h3>

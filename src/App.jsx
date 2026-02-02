@@ -37,6 +37,7 @@ function AppBody() {
 	const toolVisibility = editor.toolVisibility ?? {};
 	const [variantMenu, setVariantMenu] = useState(null);
 	const variantMenuRef = useRef(null);
+	const [toolOrder, setToolOrder] = useState(() => loadToolOrder());
 
 	useEffect(() => {
 		if (!variantMenu) return;
@@ -66,17 +67,28 @@ function AppBody() {
 			if (!groups.has(namespace)) groups.set(namespace, []);
 			groups.get(namespace).push(tool);
 		});
-		return [...groups.entries()].map(([namespace, entries]) => {
+		const list = [...groups.entries()].map(([namespace, entries]) => {
 			const visibleEntries = entries.filter(tool => toolVisibility[tool.metadata.id] !== false);
 			const activeVisible = visibleEntries.find((tool) => tool.metadata.id === activeToolId);
 			const active = activeVisible || visibleEntries[0] || entries[0];
 			return { namespace, entries, visibleEntries, active };
 		});
-	}, [tools, activeToolId, toolVisibility]);
+		return sortToolGroups(list, toolOrder);
+	}, [tools, activeToolId, toolVisibility, toolOrder]);
 
 	const visibleToolGroups = useMemo(() => {
 		return toolGroups.filter(group => group.visibleEntries.length > 0);
 	}, [toolGroups]);
+
+	useEffect(() => {
+		if (!visibleToolGroups.length) return;
+		const namespaces = visibleToolGroups.map(group => group.namespace);
+		setToolOrder((prev) => normalizeToolOrder(prev, namespaces));
+	}, [visibleToolGroups]);
+
+	useEffect(() => {
+		saveToolOrder(toolOrder);
+	}, [toolOrder]);
 
 	const activeTool = editor.toolManager.registry.get(activeToolId);
 	const activeBrushSize = activeTool?.brushSize ?? 1;
@@ -131,6 +143,11 @@ function AppBody() {
 					tools={tools}
 					hotkeys={toolHotkeys}
 					visibility={toolVisibility}
+					toolOrder={toolOrder}
+					onMoveTool={(namespace, direction) => {
+						const namespaces = toolGroups.map(group => group.namespace);
+						setToolOrder(prev => moveToolGroup(prev, namespaces, namespace, direction));
+					}}
 					activeToolId={activeToolId}
 					onHotkeyChange={(toolId, combo) => {
 						editor.toolHotkeys[toolId] = combo;
@@ -150,7 +167,10 @@ function AppBody() {
 						const tool = group.active;
 						const hasVariants = group.visibleEntries.length > 1;
 						return (
-							<div key={group.namespace} className="tool-btn-wrapper">
+							<div
+								key={group.namespace}
+								className="tool-btn-wrapper"
+							>
 								<button
 									type="button"
 									className={`tile-btn tool-btn ${activeToolId === tool.metadata.id ? 'active' : ''}`}
@@ -260,6 +280,22 @@ function AppBody() {
 							/>
 						</div>
 					</div>
+					<div className="layer-control input-group">
+						<div className="input-heading input-group-text">
+							Vector
+						</div>
+						<div className="input-group-text">
+							<input
+								className="form-check-input mt-0"
+								type="checkbox"
+								checked={doc.layerVisibility?.vector !== false}
+								onChange={(event) => {
+									doc.layerVisibility.vector = event.target.checked;
+									editor.notifyChange();
+								}}
+							/>
+						</div>
+					</div>
 				</div>
 				<hr/>
 				<div className="input-group">
@@ -300,6 +336,7 @@ function AppBody() {
 					version={version}
 					onToolPointer={handleToolPointer}
 					brushSize={activeBrushSize}
+					activeToolId={activeToolId}
 				/>
 				{exportErrors.length > 0 && (
 					<div className="suggestion-popup">
@@ -362,6 +399,56 @@ function buildKeyCombo(event) {
 	if (mainKey.length === 1) mainKey = mainKey.toUpperCase();
 	parts.push(mainKey);
 	return parts.join('+');
+}
+
+const TOOL_ORDER_KEY = 'map_editor_tool_order';
+
+function loadToolOrder() {
+	if (typeof window === 'undefined' || !window.localStorage) return [];
+	const raw = window.localStorage.getItem(TOOL_ORDER_KEY);
+	if (!raw) return [];
+	try {
+		const parsed = JSON.parse(raw);
+		return Array.isArray(parsed) ? parsed : [];
+	} catch {
+		return [];
+	}
+}
+
+function saveToolOrder(order) {
+	if (typeof window === 'undefined' || !window.localStorage) return;
+	window.localStorage.setItem(TOOL_ORDER_KEY, JSON.stringify(order || []));
+}
+
+function normalizeToolOrder(order, namespaces) {
+	const set = new Set(namespaces);
+	const next = (order || []).filter(name => set.has(name));
+	namespaces.forEach((name) => {
+		if (!next.includes(name)) next.push(name);
+	});
+	return next;
+}
+
+function sortToolGroups(groups, order) {
+	if (!order || order.length === 0) return groups;
+	const index = new Map(order.map((name, idx) => [name, idx]));
+	return [...groups].sort((a, b) => {
+		const ai = index.has(a.namespace) ? index.get(a.namespace) : Number.MAX_SAFE_INTEGER;
+		const bi = index.has(b.namespace) ? index.get(b.namespace) : Number.MAX_SAFE_INTEGER;
+		return ai - bi;
+	});
+}
+
+function moveToolGroup(order, namespaces, namespace, direction) {
+	const current = normalizeToolOrder(order, namespaces);
+	const index = current.indexOf(namespace);
+	if (index < 0) return current;
+	const nextIndex = direction === 'up' ? index - 1 : index + 1;
+	if (nextIndex < 0 || nextIndex >= current.length) return current;
+	const next = [...current];
+	next.splice(index, 1);
+	next.splice(nextIndex, 0, namespace);
+	return next;
 }
 
 export default function App() {
