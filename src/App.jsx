@@ -1,12 +1,26 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useEditor, EditorProvider } from '@/EditorContext.jsx';
 import '@/main.css'
 
 import Menu from '@/Menu';
 import MapView from '@/MapView.jsx';
 import SuggestionsSidebar from '@/SuggestionsSidebar.jsx';
+import TilePalette from '@/TilePalette.jsx';
 
 function AppBody() {
 	const { editor, snapshot } = useEditor();
+	const mapViewRef = useRef(null);
+	const [isCapturingHotkey, setIsCapturingHotkey] = useState(false);
+	useEffect(() => {
+		editor.ui = {
+			zoomToFit: () => mapViewRef.current?.zoomToFit?.()
+		};
+		mapViewRef.current?.zoomToFit?.();
+		return () => {
+			editor.ui = null;
+		};
+	}, [editor]);
 
 	void editor;
 	const doc = snapshot.doc;
@@ -19,50 +33,215 @@ function AppBody() {
 	};
 	const tools = editor.toolManager.registry.list();
 	const activeToolId = editor.toolManager.active?.metadata?.id;
+	const toolHotkeys = editor.toolHotkeys ?? {};
+	const toolVisibility = editor.toolVisibility ?? {};
+	const [variantMenu, setVariantMenu] = useState(null);
+	const variantMenuRef = useRef(null);
+
+	useEffect(() => {
+		if (!variantMenu) return;
+		const handleClose = () => setVariantMenu(null);
+		window.addEventListener('click', handleClose);
+		window.addEventListener('scroll', handleClose, true);
+		window.addEventListener('resize', handleClose);
+		return () => {
+			window.removeEventListener('click', handleClose);
+			window.removeEventListener('scroll', handleClose, true);
+			window.removeEventListener('resize', handleClose);
+		};
+	}, [variantMenu]);
+
+	useEffect(() => {
+		if (!variantMenu || variantMenu.width) return;
+		const menu = variantMenuRef.current;
+		if (!menu) return;
+		const width = Math.max(variantMenu.rect.width, menu.scrollWidth);
+		setVariantMenu(prev => (prev ? { ...prev, width } : prev));
+	}, [variantMenu]);
+
+	const toolGroups = useMemo(() => {
+		const groups = new Map();
+		tools.forEach((tool) => {
+			const namespace = tool.metadata.namespace || tool.metadata.id;
+			if (!groups.has(namespace)) groups.set(namespace, []);
+			groups.get(namespace).push(tool);
+		});
+		return [...groups.entries()].map(([namespace, entries]) => {
+			const visibleEntries = entries.filter(tool => toolVisibility[tool.metadata.id] !== false);
+			const activeVisible = visibleEntries.find((tool) => tool.metadata.id === activeToolId);
+			const active = activeVisible || visibleEntries[0] || entries[0];
+			return { namespace, entries, visibleEntries, active };
+		});
+	}, [tools, activeToolId, toolVisibility]);
+
+	const visibleToolGroups = useMemo(() => {
+		return toolGroups.filter(group => group.visibleEntries.length > 0);
+	}, [toolGroups]);
+
+	const activeTool = editor.toolManager.registry.get(activeToolId);
+	const activeBrushSize = activeTool?.brushSize ?? 1;
+
+	const hotkeyToTool = useMemo(() => {
+		const map = new Map();
+		tools.forEach((tool) => {
+			const combo = toolHotkeys[tool.metadata.id];
+			if (combo) {
+				if (!map.has(combo)) map.set(combo, []);
+				map.get(combo).push(tool.metadata.id);
+			}
+		});
+		return map;
+	}, [tools, toolHotkeys]);
+
+	useEffect(() => {
+		if (isCapturingHotkey) return;
+		const onKeyDown = (event) => {
+			const target = event.target;
+			if (target instanceof HTMLElement) {
+				const tag = target.tagName?.toLowerCase();
+				if (tag === 'input' || tag === 'textarea' || target.isContentEditable) {
+					return;
+				}
+			}
+			const combo = buildKeyCombo(event);
+			if (!combo) return;
+			const matches = hotkeyToTool.get(combo);
+			if (!matches || matches.length === 0) return;
+			const toolId = matches[0];
+			const tool = editor.toolManager.registry.get(toolId);
+			if (!tool) return;
+			event.preventDefault();
+			if (tool.metadata.selectable === false) {
+				editor.toolManager.runAction(toolId);
+			} else {
+				editor.toolManager.setActive(toolId);
+				editor.notifyChange();
+			}
+		};
+		window.addEventListener('keydown', onKeyDown);
+		return () => window.removeEventListener('keydown', onKeyDown);
+	}, [editor, hotkeyToTool, isCapturingHotkey]);
 
 	return (
 		<div className="container-fluid main-container">
 			<div className="tool-container sub-container">
-				<Menu />
+				<Menu
+					editor={editor}
+					doc={doc}
+					tools={tools}
+					hotkeys={toolHotkeys}
+					visibility={toolVisibility}
+					activeToolId={activeToolId}
+					onHotkeyChange={(toolId, combo) => {
+						editor.toolHotkeys[toolId] = combo;
+						editor.saveToolHotkeys();
+						editor.notifyChange();
+					}}
+					onVisibilityChange={(toolId, next) => {
+						editor.toolVisibility[toolId] = next;
+						editor.saveToolVisibility();
+						editor.notifyChange();
+					}}
+					onCaptureChange={setIsCapturingHotkey}
+				/>
+				<hr/>
 				<div className="tool-box tile-container">
-					{tools.map(tool => (
-						<button
-							key={tool.metadata.id}
-							type="button"
-							className={`tile-btn tool-btn ${activeToolId === tool.metadata.id ? 'active' : ''}`}
-							onClick={() => editor.toolManager.setActive(tool.metadata.id)}
-							title={tool.metadata.name}
-						>
-							<span className="tool-btn-label">{tool.metadata.name}</span>
-						</button>
-					))}
+					{visibleToolGroups.map(group => {
+						const tool = group.active;
+						const hasVariants = group.visibleEntries.length > 1;
+						return (
+							<div key={group.namespace} className="tool-btn-wrapper">
+								<button
+									type="button"
+									className={`tile-btn tool-btn ${activeToolId === tool.metadata.id ? 'active' : ''}`}
+									onClick={() => {
+										if (tool.metadata.selectable === false) {
+											editor.toolManager.runAction(tool.metadata.id);
+											return;
+										}
+										editor.toolManager.setActive(tool.metadata.id);
+										editor.notifyChange();
+									}}
+									onContextMenu={(event) => {
+										if (!hasVariants) return;
+										event.preventDefault();
+										event.stopPropagation();
+										const wrapper = event.currentTarget.closest('.tool-btn-wrapper');
+										if (!wrapper) return;
+										const rect = wrapper.getBoundingClientRect();
+										setVariantMenu(prev => {
+											if (prev?.namespace === group.namespace) return null;
+											return { namespace: group.namespace, rect, entries: group.visibleEntries };
+										});
+									}}
+									title={tool.metadata.name}
+								>
+									<span className="tool-btn-label">{tool.metadata.name}</span>
+								</button>
+								{hasVariants && (
+									<button
+										type="button"
+										className="tool-variant-toggle"
+										onClick={(event) => {
+											event.stopPropagation();
+											const wrapper = event.currentTarget.closest('.tool-btn-wrapper');
+											if (!wrapper) return;
+											const rect = wrapper.getBoundingClientRect();
+											setVariantMenu(prev => {
+												if (prev?.namespace === group.namespace) return null;
+												return { namespace: group.namespace, rect, entries: group.visibleEntries };
+											});
+										}}
+										onContextMenu={(event) => {
+											event.preventDefault();
+											event.stopPropagation();
+											const wrapper = event.currentTarget.closest('.tool-btn-wrapper');
+											if (!wrapper) return;
+											const rect = wrapper.getBoundingClientRect();
+											setVariantMenu(prev => {
+												if (prev?.namespace === group.namespace) return null;
+												return { namespace: group.namespace, rect, entries: group.visibleEntries };
+											});
+										}}
+										title="Select variant"
+									/>
+								)}
+							</div>
+						);
+					})}
 				</div>
 				<hr />
 				<div className="layers-container">
 					<div className="layer-control input-group">
 						<div className="input-heading input-group-text">
-							Elements
+							Manual
 						</div>
 						<div className="input-group-text">
-							🔒 -
-							<input className="form-check-input mt-0" type="checkbox" />
-						</div>
-						<div className="input-group-text">
-							🔎 -
-							<input className="form-check-input mt-0" type="checkbox" />
+							<input
+								className="form-check-input mt-0"
+								type="checkbox"
+								checked={doc.layerVisibility?.manual !== false}
+								onChange={(event) => {
+									doc.layerVisibility.manual = event.target.checked;
+									editor.notifyChange();
+								}}
+							/>
 						</div>
 					</div>
 					<div className="layer-control input-group">
 						<div className="input-heading input-group-text">
-							Walls
+							Auto
 						</div>
 						<div className="input-group-text">
-							🔒 -
-							<input className="form-check-input mt-0" type="checkbox" />
-						</div>
-						<div className="input-group-text">
-							🔎 -
-							<input className="form-check-input mt-0" type="checkbox" />
+							<input
+								className="form-check-input mt-0"
+								type="checkbox"
+								checked={doc.layerVisibility?.auto !== false}
+								onChange={(event) => {
+									doc.layerVisibility.auto = event.target.checked;
+									editor.notifyChange();
+								}}
+							/>
 						</div>
 					</div>
 					<div className="layer-control input-group">
@@ -70,51 +249,58 @@ function AppBody() {
 							Flooring
 						</div>
 						<div className="input-group-text">
-							🔒 -
-							<input className="form-check-input mt-0" type="checkbox" />
-						</div>
-						<div className="input-group-text">
-							🔎 -
-							<input className="form-check-input mt-0" type="checkbox" />
+							<input
+								className="form-check-input mt-0"
+								type="checkbox"
+								checked={doc.layerVisibility?.floor !== false}
+								onChange={(event) => {
+									doc.layerVisibility.floor = event.target.checked;
+									editor.notifyChange();
+								}}
+							/>
 						</div>
 					</div>
 				</div>
 				<hr/>
 				<div className="input-group">
 					<label className="input-group-text" htmlFor="inputGroupSelect01">Symmetry</label>
-					<select className="form-select" id="inputGroupSelect01">
-						<option value="1">None</option>
-						<option value="2">Rotational</option>
-						<option value="3">Horizontal</option>
+					<select
+						className="form-select"
+						id="inputGroupSelect01"
+						value={doc.symmetry.mode}
+						onChange={(event) => {
+							doc.symmetry.mode = event.target.value;
+							editor.notifyChange();
+						}}
+					>
+						<option value="none">None</option>
+						<option value="rotational">Rotational</option>
+						<option value="horizontal">Horizontal</option>
 					</select>
 				</div>
 				<hr/>
-				<div className="map-tile-selector tile-container">
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
-					<div className="tile-btn"></div>
+				<div className={`tile-palette ${editor.toolManager.active?.metadata?.namespace === 'builtin.tools.erase' ? 'is-erasing' : ''}`}>
+					<TilePalette
+						currentTileId={doc.currentTileId}
+						onSelect={(tileId) => {
+							if (editor.toolManager.active?.metadata?.namespace === 'builtin.tools.erase') {
+								editor.toolManager.setActive('builtin.brush');
+							}
+							doc.currentTileId = tileId;
+							editor.notifyChange();
+						}}
+					/>
 				</div>
 				<hr/>
 			</div>
 			<div className="map-container sub-container">
-				<MapView doc={doc} version={version} onToolPointer={handleToolPointer} />
+				<MapView
+					ref={mapViewRef}
+					doc={doc}
+					version={version}
+					onToolPointer={handleToolPointer}
+					brushSize={activeBrushSize}
+				/>
 				{exportErrors.length > 0 && (
 					<div className="suggestion-popup">
 						<div className="suggestion-popup-title">Export error</div>
@@ -125,8 +311,57 @@ function AppBody() {
 				)}
 			</div>
 			<SuggestionsSidebar suggestions={doc.suggestions} />
+			{variantMenu && createPortal(
+				<div
+					className="tool-variant-menu tool-variant-menu-portal"
+					style={{
+						left: `${variantMenu.rect.left}px`,
+						top: `${variantMenu.rect.bottom + 4}px`,
+						minWidth: `${variantMenu.rect.width}px`,
+						width: variantMenu.width ? `${variantMenu.width}px` : undefined
+					}}
+					ref={variantMenuRef}
+					onClick={(event) => event.stopPropagation()}
+				>
+					{variantMenu.entries.map((variant) => (
+						<button
+							key={variant.metadata.id}
+							type="button"
+							className={`tool-variant-item ${variant.metadata.id === activeToolId ? 'active' : ''}`}
+							onClick={() => {
+								setVariantMenu(null);
+								if (variant.metadata.selectable === false) {
+									editor.toolManager.runAction(variant.metadata.id);
+									return;
+								}
+								editor.toolManager.setActive(variant.metadata.id);
+								editor.notifyChange();
+							}}
+						>
+							{variant.metadata.name}
+						</button>
+					))}
+				</div>,
+				document.body
+			)}
 		</div>
 	);
+}
+
+function buildKeyCombo(event) {
+	const { key } = event;
+	const isModifier = key === 'Shift' || key === 'Control' || key === 'Alt' || key === 'Meta';
+	if (isModifier) return '';
+	const parts = [];
+	if (event.ctrlKey) parts.push('Ctrl');
+	if (event.metaKey) parts.push('Meta');
+	if (event.altKey) parts.push('Alt');
+	if (event.shiftKey) parts.push('Shift');
+	let mainKey = key;
+	if (mainKey === ' ') mainKey = 'Space';
+	if (mainKey.length === 1) mainKey = mainKey.toUpperCase();
+	parts.push(mainKey);
+	return parts.join('+');
 }
 
 export default function App() {

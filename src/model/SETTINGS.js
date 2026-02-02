@@ -34,7 +34,13 @@ const TILE_IDS = {
 	BLUESPAWN: 28,
 	REDPOTATO: 29,
 	BLUEPOTATO: 30,
-	YELLOWPOTATO: 31
+	YELLOWPOTATO: 31,
+	EXIT_PORTAL: 32,
+	GATE_OFF: 33,
+	GATE_ON: 34,
+	GATE_RED: 35,
+	GATE_BLUE: 36,
+	MARSBALL: 37
 };
 
 const TILE_COLORS = {
@@ -59,6 +65,12 @@ const TILE_COLORS = {
 	[TILE_IDS.PORTAL]: { red: 202, green: 192, blue: 0, alpha: 255}, // Portal (CAC000)
 	[TILE_IDS.REDBOOST]: { red: 255, green: 115, blue: 115, alpha: 255 }, // Red Boost (FF7373)
 	[TILE_IDS.BLUEBOOST]: { red: 115, green: 115, blue: 255, alpha: 255 }, // Blue Boost (7373FF)
+	[TILE_IDS.EXIT_PORTAL]: { red: 202, green: 192, blue: 0, alpha: 255}, // Exit Portal (same as portal)
+	[TILE_IDS.GATE_OFF]: { red: 0, green: 117, blue: 0, alpha: 255 }, // Gate - Default Off
+	[TILE_IDS.GATE_ON]: { red: 0, green: 117, blue: 0, alpha: 255 }, // Gate - Default On
+	[TILE_IDS.GATE_RED]: { red: 0, green: 117, blue: 0, alpha: 255 }, // Gate - Default Red
+	[TILE_IDS.GATE_BLUE]: { red: 0, green: 117, blue: 0, alpha: 255 }, // Gate - Default Blue
+	[TILE_IDS.MARSBALL]: { red: 0, green: 0, blue: 0, alpha: 255 }, // Marsball (logic-only)
 	[TILE_IDS.TLWALL]: { red: 128, green: 112, blue: 64, alpha: 255 }, // 45° wall ◣ (807040)
 	[TILE_IDS.TRWALL]: { red: 64, green: 128, blue: 80, alpha: 255 }, // 135° wall ◤ (408050)
 	[TILE_IDS.BLWALL]: { red: 64, green: 80, blue: 128, alpha: 255 }, // 225° wall ◥ (405080)
@@ -71,23 +83,59 @@ const TILE_COLORS = {
 };
 
 const TILE_COORDINATES = {
+	[TILE_IDS.BACKGROUND]: {x: 13, y: 5},
 	[TILE_IDS.FLOOR]: {x: 13, y: 4},
-	[TILE_IDS.REDFLAG]: {x: 14, y: 1},
-	[TILE_IDS.BLUEFLAG]: {x: 15, y: 1},
-	[TILE_IDS.BOMB]: {x: 12, y: 1},
+	[TILE_IDS.WALL]: {x: 15, y: 6},
+	[TILE_IDS.TLWALL]: {x: 15, y: 9},
+	[TILE_IDS.TRWALL]: {x: 15, y: 10},
+	[TILE_IDS.BLWALL]: {x: 15, y: 7},
+	[TILE_IDS.BRWALL]: {x: 15, y: 8},
+	[TILE_IDS.BUTTON]: {x: 13, y: 6},
 	[TILE_IDS.SPIKE]: {x: 12, y: 0},
+	[TILE_IDS.BOMB]: {x: 12, y: 1},
 	[TILE_IDS.POWERUP]: {x: 12, y: 7},
 	[TILE_IDS.GATE]: {x: 12, y: 3},
-	[TILE_IDS.BUTTON]: {x: 13, y: 6},
-	[TILE_IDS.REDTEAMTILE]: {x: 14, y: 4},
-	[TILE_IDS.BLUETEAMTILE]: {x: 15, y: 4},
-	[TILE_IDS.YELLOWTEAMTILE]: {x: 13, y: 5},
+	[TILE_IDS.GATE_OFF]: {x: 12, y: 3},
+	[TILE_IDS.GATE_ON]: {x: 13, y: 3},
+	[TILE_IDS.GATE_RED]: {x: 14, y: 3},
+	[TILE_IDS.GATE_BLUE]: {x: 15, y: 3},
+	[TILE_IDS.REDFLAG]: {x: 14, y: 1},
+	[TILE_IDS.BLUEFLAG]: {x: 15, y: 1},
+	[TILE_IDS.YELLOWFLAG]: {x: 13, y: 1},
+	[TILE_IDS.REDSPAWN]: {x: 14, y: 0},
+	[TILE_IDS.BLUESPAWN]: {x: 15, y: 0},
 	[TILE_IDS.REDENDZONE]: {x: 14, y: 5},
 	[TILE_IDS.BLUEENDZONE]: {x: 15, y: 5},
+	[TILE_IDS.YELLOWTEAMTILE]: {x: 13, y: 5},
+	[TILE_IDS.REDTEAMTILE]: {x: 14, y: 4},
+	[TILE_IDS.BLUETEAMTILE]: {x: 15, y: 4},
+	[TILE_IDS.REDPOTATO]: {x: 14, y: 7},
+	[TILE_IDS.BLUEPOTATO]: {x: 14, y: 8},
+	[TILE_IDS.YELLOWPOTATO]: {x: 14, y: 6},
 	[TILE_IDS.GRAVITYWELL]: {x: 13, y: 0},
-	[TILE_IDS.YELLOWFLAG]: {x: 13, y: 1},
+	[TILE_IDS.MARSBALL]: {x: 12, y: 9},
+};
+
+const TEXTURE_PACK = 'musclescupgradients';
+const TILE_SPRITE_PATH = `/assets/texturepacks/${TEXTURE_PACK}/tiles.png`;
+const TILE_SPECIAL_IMAGES = {
+	[TILE_IDS.BOOST]: { src: `/assets/texturepacks/${TEXTURE_PACK}/speedpad.png` },
+	[TILE_IDS.REDBOOST]: { src: `/assets/texturepacks/${TEXTURE_PACK}/speedpadred.png` },
+	[TILE_IDS.BLUEBOOST]: { src: `/assets/texturepacks/${TEXTURE_PACK}/speedpadblue.png` },
+	[TILE_IDS.PORTAL]: { src: `/assets/texturepacks/${TEXTURE_PACK}/portal.png`, sx: 0, sy: 0, sw: 40, sh: 40 },
+	[TILE_IDS.EXIT_PORTAL]: { src: `/assets/texturepacks/${TEXTURE_PACK}/portal.png`, sx: 160, sy: 0, sw: 40, sh: 40 },
+	[TILE_IDS.REDPORTAL]: { src: `/assets/texturepacks/${TEXTURE_PACK}/portalred.png` },
+	[TILE_IDS.BLUEPORTAL]: { src: `/assets/texturepacks/${TEXTURE_PACK}/portalblue.png` }
 };
 
 
 
-export { TILE_IDS, TILE_COLORS, DEFAULTS, TILE_COORDINATES };
+export {
+	TILE_IDS,
+	TILE_COLORS,
+	DEFAULTS,
+	TILE_COORDINATES,
+	TEXTURE_PACK,
+	TILE_SPRITE_PATH,
+	TILE_SPECIAL_IMAGES
+};

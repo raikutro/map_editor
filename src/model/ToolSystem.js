@@ -30,6 +30,7 @@ class ToolManager {
 	setActive(toolId) {
 		const next = this.registry.get(toolId);
 		if (!next) return;
+		if (next.metadata?.selectable === false) return;
 		if (this.active && this.active.onDeactivate) {
 			this.active.onDeactivate(this.context);
 		}
@@ -37,6 +38,17 @@ class ToolManager {
 		if (this.active.onActivate) {
 			this.active.onActivate(this.context);
 		}
+	}
+
+	/**
+	 * Run a non-selectable tool action without making it active.
+	 * @param {string} toolId
+	 */
+	runAction(toolId) {
+		const tool = this.registry.get(toolId);
+		if (!tool) return;
+		if (tool.metadata?.selectable !== false) return;
+		tool.onActivate?.(this.context);
 	}
 
 	/**
@@ -78,7 +90,7 @@ class ToolManager {
 }
 
 /**
- * ToolRegistry stores all tools (built-in and plugins).
+ * ToolRegistry stores all built-in tools.
  */
 class ToolRegistry {
 	constructor() {
@@ -122,7 +134,7 @@ class ToolRegistry {
 }
 
 /**
- * Tool interface for plugin authors.
+ * Tool interface for built-in tool authors.
  */
 class Tool {
 	constructor() {
@@ -222,6 +234,8 @@ class ToolMetadata {
 		this.description = '';
 		/** @type {string[]} */
 		this.inputs = [];
+		/** @type {boolean} */
+		this.selectable = true;
 		/** @type {EditorCompat} */
 		this.compat = null;
 	}
@@ -279,6 +293,19 @@ class ToolAPI {
 		event.before = before;
 		event.after = patch;
 		doc.history.push(event, doc);
+		if (layer === 'manual') {
+			const { rect } = patch;
+			for (let y = 0; y < rect.height; y++) {
+				for (let x = 0; x < rect.width; x++) {
+					const idx = y * rect.width + x;
+					const nextTile = patch.data[idx];
+					const prevTile = before.data[idx];
+					if (nextTile !== prevTile) {
+						doc.updateLogicForTile(rect.x + x, rect.y + y, nextTile, prevTile);
+					}
+				}
+			}
+		}
 		this.editor.notifyChange();
 	}
 

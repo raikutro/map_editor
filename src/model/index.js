@@ -32,13 +32,6 @@ export {
 	SpawnLogic
 } from '@/model/LogicDocument.js';
 export { Selection } from '@/model/Selection.js';
-export { WorkerBridge } from '@/model/WorkerBridge.js';
 export { Editor } from '@/model/Editor.js';
 export * as Types from '@/model/Types.js';
 export { TPMV_MAGIC, TPMV_VERSION, TPMV_HEADER_SIZE, packTPMV, unpackTPMV } from '@/model/TPMVSchema.js';
-export {
-	WORKER_PROTOCOL_VERSION,
-	WorkerMessageType,
-	createWorkerMessage,
-	isWorkerMessage
-} from '@/model/WorkerProtocol.js';

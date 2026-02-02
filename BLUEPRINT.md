@@ -1,6 +1,6 @@
 # TagPro Map Editor Blueprint
 
-This blueprint documents architecture, core data model, and a robust Tool/VectorEffect plugin system. It is intentionally new (not based on LEGACY_EDITOR). Diagrams are Mermaid-style class diagrams for clarity.
+This blueprint documents architecture and core data model. It is intentionally new (not based on LEGACY_EDITOR). Diagrams are Mermaid-style class diagrams for clarity.
 
 ---
 
@@ -10,7 +10,7 @@ This blueprint documents architecture, core data model, and a robust Tool/Vector
 - **Document/Map Model**: Layered tile + vector data + metadata.
 - **Renderer**: Canvas/SVG mix for tiles + vector + markup.
 - **Input/Interaction**: Pointer, keyboard, gestures, snapping.
-- **Tool System**: Built-in and plugin tools with event-driven undo.
+- **Tool System**: Built-in tools with event-driven undo.
 - **VectorEffect System**: Vector shapes + effects that auto-generate tiles.
 - **Undo/Redo**: Event queue and reversible operations.
 - **Persistence**: LocalStorage autosave, file import/export, uploads.
@@ -246,7 +246,7 @@ LogicDocument --> SpawnPoints
 SpawnPoints --> SpawnLogic
 ```
 
-### 2.3 Tools & plugin system
+### 2.3 Tool system
 
 ```mermaid
 classDiagram
@@ -501,7 +501,6 @@ export default {
 - **Resize Map**
 - **Analysis Tool(s)** (e.g., find isolated areas, flag routes)
 
-All built-ins live in the same plugin format to keep parity with user tools.
 
 ---
 
@@ -713,5 +712,3 @@ SuggestionItem schema (example):
 
 ## 18. Plugin Trust
 - Plugins may be signed or unsigned.
-- Signed plugins are verified using a maintainer public key.
-- Unsigned plugins show a warning before install.

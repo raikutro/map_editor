@@ -19,7 +19,7 @@ class VectorEffectBinding {
 }
 
 /**
- * VectorEffect interface for plugin authors.
+ * VectorEffect interface for built-in effect authors.
  */
 class VectorEffect {
 	constructor() {

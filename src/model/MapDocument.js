@@ -17,7 +17,9 @@ const COLOR_TO_TILE = (() => {
 	const map = new Map();
 	for (const [id, color] of Object.entries(TILE_COLORS)) {
 		const key = COLOR_KEY(color.red, color.green, color.blue);
-		map.set(key, Number(id));
+		if (!map.has(key)) {
+			map.set(key, Number(id));
+		}
 	}
 	return map;
 })();
@@ -40,6 +42,7 @@ class MapDocument {
 		this.meta.height = height;
 		/** @type {TileGrid} */
 		this.floorGrid = new TileGrid(width, height, LAYER_TYPES.FLOOR);
+		this.floorGrid.fill({ x: 0, y: 0, width, height }, TILE_IDS.FLOOR);
 		/** @type {TileGrid} */
 		this.autoGrid = new TileGrid(width, height, LAYER_TYPES.AUTO);
 		/** @type {TileGrid} */
@@ -52,6 +55,10 @@ class MapDocument {
 		this.markupScene = new MarkupScene();
 		/** @type {Selection} */
 		this.selection = new Selection();
+		/** @type {number} */
+		this.currentTileId = TILE_IDS.WALL;
+		/** @type {{floor:boolean, manual:boolean, auto:boolean}} */
+		this.layerVisibility = { floor: true, manual: true, auto: true };
 		/** @type {SuggestionsBoard} */
 		this.suggestions = new SuggestionsBoard();
 		/** @type {SymmetrySettings} */
@@ -62,6 +69,38 @@ class MapDocument {
 		this.collab = null;
 		/** @type {DocumentEvents} */
 		this.events = new DocumentEvents();
+	}
+
+	/**
+	 * Resize the map and shift existing tiles by an offset.
+	 * @param {number} width
+	 * @param {number} height
+	 * @param {number} offsetX
+	 * @param {number} offsetY
+	 */
+	resizeMap(width, height, offsetX = 0, offsetY = 0) {
+		const oldWidth = this.meta.width;
+		const oldHeight = this.meta.height;
+		const resizeLayer = (grid) => {
+			const next = new TileGrid(width, height, grid.type);
+			if (grid.type === 'floor') {
+				next.fill({ x: 0, y: 0, width, height }, TILE_IDS.FLOOR);
+			}
+			for (let y = 0; y < oldHeight; y++) {
+				for (let x = 0; x < oldWidth; x++) {
+					const nx = x + offsetX;
+					const ny = y + offsetY;
+					if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+					next.set(nx, ny, grid.get(x, y));
+				}
+			}
+			return next;
+		};
+		this.floorGrid = resizeLayer(this.floorGrid);
+		this.autoGrid = resizeLayer(this.autoGrid);
+		this.manualGrid = resizeLayer(this.manualGrid);
+		this.meta.width = width;
+		this.meta.height = height;
 	}
 
 	/**
@@ -250,10 +289,85 @@ class MapDocument {
 		const floor = this.floorGrid.get(x, y);
 		const auto = this.autoGrid.get(x, y);
 		const manual = this.manualGrid.get(x, y);
-		if (manual && manual !== TILE_IDS.BACKGROUND) return manual;
-		if (auto && auto !== TILE_IDS.BACKGROUND) return auto;
-		if (floor && floor !== TILE_IDS.BACKGROUND) return floor;
+		const normalize = (tileId) => {
+			if (tileId === TILE_IDS.EXIT_PORTAL) return TILE_IDS.PORTAL;
+			if (tileId === TILE_IDS.GATE_OFF || tileId === TILE_IDS.GATE_ON || tileId === TILE_IDS.GATE_RED || tileId === TILE_IDS.GATE_BLUE) {
+				return TILE_IDS.GATE;
+			}
+			if (tileId === TILE_IDS.MARSBALL) return TILE_IDS.BACKGROUND;
+			return tileId;
+		};
+		if (manual && manual !== TILE_IDS.BACKGROUND) return normalize(manual);
+		if (auto && auto !== TILE_IDS.BACKGROUND) return normalize(auto);
+		if (floor && floor !== TILE_IDS.BACKGROUND) return normalize(floor);
 		return TILE_IDS.BACKGROUND;
+	}
+
+	/**
+	 * Update logic based on a tile change.
+	 * @param {number} x
+	 * @param {number} y
+	 * @param {number} nextTile
+	 * @param {number} prevTile
+	 */
+	updateLogicForTile(x, y, nextTile, prevTile) {
+		const key = `${x},${y}`;
+		const portalTiles = new Set([
+			TILE_IDS.PORTAL,
+			TILE_IDS.REDPORTAL,
+			TILE_IDS.BLUEPORTAL,
+			TILE_IDS.EXIT_PORTAL
+		]);
+		const gateStates = new Map([
+			[TILE_IDS.GATE, 'off'],
+			[TILE_IDS.GATE_OFF, 'off'],
+			[TILE_IDS.GATE_ON, 'on'],
+			[TILE_IDS.GATE_RED, 'red'],
+			[TILE_IDS.GATE_BLUE, 'blue']
+		]);
+		const spawnTeams = new Map([
+			[TILE_IDS.REDSPAWN, 'red'],
+			[TILE_IDS.BLUESPAWN, 'blue']
+		]);
+
+		const removeAllAtPos = () => {
+			delete this.logic.portals[key];
+			delete this.logic.switches[key];
+			delete this.logic.fields[key];
+			this.logic.marsballs = this.logic.marsballs.filter(p => p.x !== x || p.y !== y);
+			this.logic.spawnPoints.red = this.logic.spawnPoints.red.filter(p => p.x !== x || p.y !== y);
+			this.logic.spawnPoints.blue = this.logic.spawnPoints.blue.filter(p => p.x !== x || p.y !== y);
+		};
+
+		if (prevTile !== undefined && prevTile !== nextTile) {
+			removeAllAtPos();
+		}
+
+		if (portalTiles.has(nextTile)) {
+			if (!this.logic.portals[key]) this.logic.portals[key] = {};
+		}
+
+		if (gateStates.has(nextTile)) {
+			this.logic.fields[key] = { defaultState: gateStates.get(nextTile) };
+		}
+
+		if (nextTile === TILE_IDS.BUTTON) {
+			if (!this.logic.switches[key]) this.logic.switches[key] = { toggle: [], timer: 0 };
+		}
+
+		if (spawnTeams.has(nextTile)) {
+			const team = spawnTeams.get(nextTile);
+			const list = this.logic.spawnPoints[team];
+			if (!list.some(p => p.x === x && p.y === y)) {
+				list.push({ x, y, radius: 1, weight: 1 });
+			}
+		}
+
+		if (nextTile === TILE_IDS.MARSBALL) {
+			if (!this.logic.marsballs.some(p => p.x === x && p.y === y)) {
+				this.logic.marsballs.push({ x, y });
+			}
+		}
 	}
 }
 
@@ -291,18 +405,56 @@ class SymmetrySettings {
 	/**
 	 * Apply symmetry to a point.
 	 * @param {Point} p
+	 * @param {number} width
+	 * @param {number} height
 	 * @returns {Point[]}
 	 */
-	applyToPoint(p) {
+	applyToPoint(p, width, height) {
+		if (this.mode === 'rotational') {
+			return [
+				p,
+				{ x: width - 1 - p.x, y: height - 1 - p.y }
+			];
+		}
+		if (this.mode === 'horizontal') {
+			return [
+				p,
+				{ x: width - 1 - p.x, y: p.y }
+			];
+		}
 		return [p];
 	}
 
 	/**
 	 * Apply symmetry to a rect.
 	 * @param {Rect} r
+	 * @param {number} width
+	 * @param {number} height
 	 * @returns {Rect[]}
 	 */
-	applyToRect(r) {
+	applyToRect(r, width, height) {
+		if (this.mode === 'rotational') {
+			return [
+				r,
+				{
+					x: width - r.width - r.x,
+					y: height - r.height - r.y,
+					width: r.width,
+					height: r.height
+				}
+			];
+		}
+		if (this.mode === 'horizontal') {
+			return [
+				r,
+				{
+					x: width - r.width - r.x,
+					y: r.y,
+					width: r.width,
+					height: r.height
+				}
+			];
+		}
 		return [r];
 	}
 }

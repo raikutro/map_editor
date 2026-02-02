@@ -6,9 +6,9 @@ class History {
 		/** @type {EventQueue} */
 		this.queue = new EventQueue();
 		/** @type {HistoryBatch[]} */
-		this.undo = [];
+		this.undoStack = [];
 		/** @type {HistoryBatch[]} */
-		this.redo = [];
+		this.redoStack = [];
 		/** @type {HistoryBatch|null} */
 		this.currentBatch = null;
 	}
@@ -30,8 +30,8 @@ class History {
 	commitBatch() {
 		if (!this.currentBatch) return;
 		if (this.currentBatch.events.length > 0) {
-			this.undo.push(this.currentBatch);
-			this.redo = [];
+			this.undoStack.push(this.currentBatch);
+			this.redoStack = [];
 		}
 		this.currentBatch = null;
 	}
@@ -40,26 +40,26 @@ class History {
 	 * Undo the last batch.
 	 */
 	undo() {
-		const batch = this.undo.pop();
+		const batch = this.undoStack.pop();
 		if (!batch) return;
 		if (!batch.doc) return;
 		for (let i = batch.events.length - 1; i >= 0; i--) {
 			batch.events[i].revert(batch.doc);
 		}
-		this.redo.push(batch);
+		this.redoStack.push(batch);
 	}
 
 	/**
 	 * Redo the last undone batch.
 	 */
 	redo() {
-		const batch = this.redo.pop();
+		const batch = this.redoStack.pop();
 		if (!batch) return;
 		if (!batch.doc) return;
 		for (const event of batch.events) {
 			event.apply(batch.doc);
 		}
-		this.undo.push(batch);
+		this.undoStack.push(batch);
 	}
 
 	/**
