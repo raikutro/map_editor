@@ -41,6 +41,7 @@ export default function Menu({
 	const [storageInfo, setStorageInfo] = useState({ used: 0, free: 0, total: 0 });
 	const [storageSearch, setStorageSearch] = useState('');
 	const [fortunateId, setFortunateId] = useState('');
+	const [fortunateUnlisted, setFortunateUnlisted] = useState(false);
 	const hasAutoLoadedRef = useRef(false);
 	const metadataInitRef = useRef(false);
 	const {
@@ -679,43 +680,59 @@ export default function Menu({
 				<div className="tools-modal-backdrop">
 					<div className="metadata-modal" onClick={(event) => event.stopPropagation()}>
 						<div className="tools-modal-header">
-							<h3>FortunateMaps</h3>
+							<h3>Import/Export FortunateMaps</h3>
 							<button type="button" className="modal-close" onClick={() => setShowFortunateModal(false)}>×</button>
 						</div>
 						<div className="metadata-modal-body">
-							<div className="format-section">
-								<h4>Import</h4>
-								<label className="metadata-field">
-									<span>FortunateMaps ID</span>
-									<input
-										type="number"
-										min="0"
-										placeholder="Enter map ID"
-										value={fortunateId}
-										onChange={(event) => setFortunateId(event.target.value)}
-									/>
-								</label>
-								<button
-									type="button"
-									className="metadata-save"
-									onClick={() => {
-										// TODO: implement FortunateMaps import
-									}}
-								>
-									Import by ID
-								</button>
-							</div>
-							<div className="format-section">
-								<h4>Export</h4>
-								<button
-									type="button"
-									className="metadata-save"
-									onClick={() => {
-										// TODO: implement FortunateMaps export
-									}}
-								>
-									Export to FortunateMaps
-								</button>
+							<div className="row">
+								<div className="col-6">
+									<div className="format-section">
+										<h4>Import</h4>
+										<input
+											type="number"
+											className="form-control"
+											min="0"
+											placeholder="Enter map ID"
+											value={fortunateId}
+											onChange={(event) => setFortunateId(event.target.value)}
+										/>
+										<button
+											type="button"
+											className="metadata-save w-100 mt-2"
+											onClick={() => {
+												// TODO: implement FortunateMaps import
+										}}
+										>
+											Import by ID
+										</button>
+									</div>
+								</div>
+								<div className="col-6">
+									<div className="format-section">
+										<h4>Export</h4>
+										<div className="input-group mb-2">
+											<div className="input-group-text">
+												<input
+													className="form-check-input mt-0"
+													type="checkbox"
+													checked={fortunateUnlisted}
+													onChange={(e) => setFortunateUnlisted(e.target.checked)}
+													aria-label="Checkbox for following text input"
+												/>
+											</div>
+											<input type="text" className="form-control bg-transparent" value="Unlisted?" disabled />
+										</div>
+										<button
+											type="button"
+											className="metadata-save w-100"
+											onClick={() => {
+												// TODO: implement FortunateMaps export
+											}}
+										>
+											Export to FortunateMaps
+										</button>
+									</div>
+								</div>
 							</div>
 						</div>
 					</div>

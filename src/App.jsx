@@ -7,6 +7,7 @@ import Menu from '@/Menu';
 import MapView from '@/MapView.jsx';
 import SuggestionsSidebar from '@/SuggestionsSidebar.jsx';
 import TilePalette from '@/TilePalette.jsx';
+import EditTileModal from '@/components/EditTileModal.jsx';
 
 function AppBody() {
 	const { editor, snapshot } = useEditor();
@@ -31,7 +32,7 @@ function AppBody() {
 	const handleToolPointer = (event) => {
 		editor.toolManager.handlePointer(event);
 	};
-	const tools = editor.toolManager.registry.list();
+	const tools = useMemo(() => editor.toolManager.registry.list(), [editor]);
 	const activeToolId = editor.toolManager.active?.metadata?.id;
 	const toolHotkeys = editor.toolHotkeys ?? {};
 	const toolVisibility = editor.toolVisibility ?? {};
@@ -83,7 +84,13 @@ function AppBody() {
 	useEffect(() => {
 		if (!visibleToolGroups.length) return;
 		const namespaces = visibleToolGroups.map(group => group.namespace);
-		setToolOrder((prev) => normalizeToolOrder(prev, namespaces));
+		setToolOrder((prev) => {
+			const next = normalizeToolOrder(prev, namespaces);
+			if (prev && next && prev.length === next.length && prev.every((val, index) => val === next[index])) {
+				return prev;
+			}
+			return next;
+		});
 	}, [visibleToolGroups]);
 
 	useEffect(() => {
@@ -161,7 +168,7 @@ function AppBody() {
 					}}
 					onCaptureChange={setIsCapturingHotkey}
 				/>
-				<hr/>
+				<hr />
 				<div className="tool-box tile-container">
 					{visibleToolGroups.map(group => {
 						const tool = group.active;
@@ -234,6 +241,22 @@ function AppBody() {
 				<div className="layers-container">
 					<div className="layer-control input-group">
 						<div className="input-heading input-group-text">
+							Vector
+						</div>
+						<div className="input-group-text">
+							<input
+								className="form-check-input mt-0"
+								type="checkbox"
+								checked={doc.layerVisibility?.vector !== false}
+								onChange={(event) => {
+									doc.layerVisibility.vector = event.target.checked;
+									editor.notifyChange();
+								}}
+							/>
+						</div>
+					</div>
+					<div className="layer-control input-group">
+						<div className="input-heading input-group-text">
 							Manual
 						</div>
 						<div className="input-group-text">
@@ -280,24 +303,8 @@ function AppBody() {
 							/>
 						</div>
 					</div>
-					<div className="layer-control input-group">
-						<div className="input-heading input-group-text">
-							Vector
-						</div>
-						<div className="input-group-text">
-							<input
-								className="form-check-input mt-0"
-								type="checkbox"
-								checked={doc.layerVisibility?.vector !== false}
-								onChange={(event) => {
-									doc.layerVisibility.vector = event.target.checked;
-									editor.notifyChange();
-								}}
-							/>
-						</div>
-					</div>
 				</div>
-				<hr/>
+				<hr />
 				<div className="input-group">
 					<label className="input-group-text" htmlFor="inputGroupSelect01">Symmetry</label>
 					<select
@@ -314,12 +321,13 @@ function AppBody() {
 						<option value="horizontal">Horizontal</option>
 					</select>
 				</div>
-				<hr/>
+				<hr />
 				<div className={`tile-palette ${editor.toolManager.active?.metadata?.namespace === 'builtin.tools.erase' ? 'is-erasing' : ''}`}>
 					<TilePalette
 						currentTileId={doc.currentTileId}
 						onSelect={(tileId) => {
-							if (editor.toolManager.active?.metadata?.namespace === 'builtin.tools.erase') {
+							const active = editor.toolManager.active;
+							if (!active || active.metadata?.namespace !== 'builtin.tools.brush') {
 								editor.toolManager.setActive('builtin.brush');
 							}
 							doc.currentTileId = tileId;
@@ -327,7 +335,7 @@ function AppBody() {
 						}}
 					/>
 				</div>
-				<hr/>
+				<hr />
 			</div>
 			<div className="map-container sub-container">
 				<MapView
@@ -381,6 +389,14 @@ function AppBody() {
 				</div>,
 				document.body
 			)}
+			<EditTileModal 
+				editor={editor}
+				doc={doc}
+				onClose={() => {
+					editor.editingTile = null;
+					editor.notifyChange();
+				}}
+			/>
 		</div>
 	);
 }

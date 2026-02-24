@@ -132,13 +132,13 @@ class Event {
 	 * Apply the event to a document.
 	 * @param {MapDocument} doc
 	 */
-	apply(doc) {}
+	apply(doc) { }
 
 	/**
 	 * Revert the event from a document.
 	 * @param {MapDocument} doc
 	 */
-	revert(doc) {}
+	revert(doc) { }
 }
 
 /**
@@ -341,5 +341,60 @@ export {
 	TilePatchEvent,
 	VectorShapeEvent,
 	VectorEffectEvent,
-	MarkupEvent
+	MarkupEvent,
+	LogicUpdateEvent
 };
+
+/**
+ * LogicUpdateEvent is a change to logic data (switches, portals, etc).
+ */
+class LogicUpdateEvent extends Event {
+	constructor() {
+		super();
+		/** @type {string} */
+		this.type = 'logic';
+		/** @type {string} */
+		this.kind = ''; // 'portal' or 'switch'
+		/** @type {string} */
+		this.key = ''; // coordinate key "x,y"
+		/** @type {object} */
+		this.before = null;
+		/** @type {object} */
+		this.after = null;
+	}
+
+	/**
+	 * @param {MapDocument} doc
+	 */
+	apply(doc) {
+		this.update(doc, this.after);
+	}
+
+	/**
+	 * @param {MapDocument} doc
+	 */
+	revert(doc) {
+		this.update(doc, this.before);
+	}
+
+	update(doc, data) {
+		if (!doc) return;
+		// Ensure nested logic object exists
+		if (!doc.logic) return;
+
+		if (this.kind === 'portal') {
+			if (!data) {
+				delete doc.logic.portals[this.key];
+			} else {
+				// Ensure simple object, not class instance if possible, or simple assignment
+				doc.logic.portals[this.key] = { ...data };
+			}
+		} else if (this.kind === 'switch') {
+			if (!data) {
+				delete doc.logic.switches[this.key];
+			} else {
+				doc.logic.switches[this.key] = JSON.parse(JSON.stringify(data));
+			}
+		}
+	}
+}

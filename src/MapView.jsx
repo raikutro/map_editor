@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import VectorRenderer from '@/vector/VectorRenderer.jsx';
+import LogicRenderer from '@/render/LogicRenderer.jsx';
 import { TILE_COORDINATES, TILE_IDS } from '@/model/SETTINGS.js';
 import { computeQuadrants, isWall } from '@/model/wallRendering.js';
 import {
@@ -203,14 +204,14 @@ const MapView = forwardRef(function MapView({ doc, version, onToolPointer, brush
 				symPoints.forEach((symPoint) => {
 					const key = `${symPoint.x},${symPoint.y}`;
 					if (visited.has(key)) return;
-				visited.add(key);
-				if (symPoint.x < 0 || symPoint.y < 0 || symPoint.x >= doc.meta.width || symPoint.y >= doc.meta.height) return;
-				const fillTile = symPoint.x === point.x && symPoint.y === point.y
-					? tileId
-					: getSymmetryTile(tileId, doc.symmetry?.mode);
-				if (!spriteReady) return;
-				const tileCanvas = getTileCanvas(fillTile, TILE_SIZE);
-				if (!tileCanvas) return;
+					visited.add(key);
+					if (symPoint.x < 0 || symPoint.y < 0 || symPoint.x >= doc.meta.width || symPoint.y >= doc.meta.height) return;
+					const fillTile = symPoint.x === point.x && symPoint.y === point.y
+						? tileId
+						: getSymmetryTile(tileId, doc.symmetry?.mode);
+					if (!spriteReady) return;
+					const tileCanvas = getTileCanvas(fillTile, TILE_SIZE);
+					if (!tileCanvas) return;
 					ctx.drawImage(tileCanvas, symPoint.x * TILE_SIZE, symPoint.y * TILE_SIZE);
 				});
 			});
@@ -499,6 +500,7 @@ const MapView = forwardRef(function MapView({ doc, version, onToolPointer, brush
 						symmetryMode={doc.symmetry?.mode}
 						mapSize={size}
 					/>
+					<LogicRenderer doc={doc} activeToolId={activeToolId} />
 					{getVectorSelectPreviewRect(doc.previewVectorSelectRect).map((rect, idx) => (
 						<rect
 							key={`vector-select-preview-${idx}`}
@@ -512,6 +514,42 @@ const MapView = forwardRef(function MapView({ doc, version, onToolPointer, brush
 							strokeDasharray="4 3"
 						/>
 					))}
+					{doc.selection?.type === 'tiles' && doc.selection?.bounds && (
+						doc.symmetry.applyToRect(doc.selection.bounds, doc.meta.width, doc.meta.height).map((rect, idx) => (
+							<rect
+								key={`tile-selection-rect-${idx}`}
+								x={rect.x * TILE_SIZE}
+								y={rect.y * TILE_SIZE}
+								width={rect.width * TILE_SIZE}
+								height={rect.height * TILE_SIZE}
+								fill="rgba(255,255,255,0.1)"
+								stroke="rgba(255,255,255,0.9)"
+								strokeWidth={2}
+								strokeDasharray="6 4"
+							/>
+						))
+					)}
+					{(() => {
+						const hoveredId = doc.suggestions.hoveredId;
+						if (!hoveredId) return null;
+						const item = doc.suggestions.items.find(it => it.id === hoveredId);
+						const rect = item?.tileRect;
+						if (!rect) return null;
+						return (
+							<rect
+								key="suggestion-highlight"
+								x={rect.x * TILE_SIZE}
+								y={rect.y * TILE_SIZE}
+								width={rect.width * TILE_SIZE}
+								height={rect.height * TILE_SIZE}
+								fill="rgba(50, 255, 50, 0.15)"
+								stroke="rgba(50, 255, 50, 0.8)"
+								strokeWidth={3 * EDI_SCALE}
+								strokeDasharray={`${6 * EDI_SCALE} ${4 * EDI_SCALE}`}
+								style={{ pointerEvents: 'none' }}
+							/>
+						);
+					})()}
 					{getVectorRectPreviewRects(doc.previewVectorRect, doc.symmetry?.mode, doc.meta, TILE_SIZE).map(
 						(rect, idx) => (
 							<rect

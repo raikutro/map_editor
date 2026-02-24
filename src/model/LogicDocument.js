@@ -50,6 +50,71 @@ class LogicDocument {
 		if (json.spawnPoints?.red) this.spawnPoints.red = json.spawnPoints.red;
 		if (json.spawnPoints?.blue) this.spawnPoints.blue = json.spawnPoints.blue;
 	}
+
+	/**
+	 * Shift all logic coordinates by an offset.
+	 * Removes any objects that fall outside the new dimensions.
+	 * @param {number} offsetX
+	 * @param {number} offsetY
+	 * @param {number} width New width
+	 * @param {number} height New height
+	 */
+	shift(offsetX, offsetY, width, height) {
+		const isOutOfBounds = (x, y) => x < 0 || y < 0 || x >= width || y >= height;
+
+		// 1. Shift object maps keyed by "x,y"
+		const shiftMap = (map) => {
+			const next = {};
+			for (const key in map) {
+				const [x, y] = key.split(',').map(Number);
+				const nx = x + offsetX;
+				const ny = y + offsetY;
+				if (isOutOfBounds(nx, ny)) continue;
+				next[`${nx},${ny}`] = map[key];
+			}
+			return next;
+		};
+
+		this.switches = shiftMap(this.switches);
+		this.fields = shiftMap(this.fields);
+		this.portals = shiftMap(this.portals);
+
+		// 2. Shift nested coordinates within those objects
+		for (const key in this.switches) {
+			const sw = this.switches[key];
+			if (sw.toggle) {
+				sw.toggle = sw.toggle.filter(t => {
+					t.pos.x += offsetX;
+					t.pos.y += offsetY;
+					return !isOutOfBounds(t.pos.x, t.pos.y);
+				});
+			}
+		}
+
+		for (const key in this.portals) {
+			const p = this.portals[key];
+			if (p.destination) {
+				p.destination.x += offsetX;
+				p.destination.y += offsetY;
+				if (isOutOfBounds(p.destination.x, p.destination.y)) {
+					delete p.destination;
+				}
+			}
+		}
+
+		// 3. Shift arrays of objects
+		const shiftArray = (arr) => {
+			return arr.filter(p => {
+				p.x += offsetX;
+				p.y += offsetY;
+				return !isOutOfBounds(p.x, p.y);
+			});
+		};
+
+		this.marsballs = shiftArray(this.marsballs);
+		this.spawnPoints.red = shiftArray(this.spawnPoints.red);
+		this.spawnPoints.blue = shiftArray(this.spawnPoints.blue);
+	}
 }
 
 /**

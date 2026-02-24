@@ -22,6 +22,15 @@ import VectorSelectAllHandlesTool from '@/model/plugins/tools/VectorSelectAllHan
 import UndoTool from '@/model/plugins/tools/UndoTool.js';
 import RedoTool from '@/model/plugins/tools/RedoTool.js';
 import ZoomToFitTool from '@/model/plugins/tools/ZoomToFitTool.js';
+import LinkingTool from '@/model/plugins/tools/LinkingTool.js';
+
+import SelectBoxTool from '@/model/plugins/tools/SelectBoxTool.js';
+import SelectLassoTool from '@/model/plugins/tools/SelectLassoTool.js';
+import CopyTool from '@/model/plugins/tools/CopyTool.js';
+import CutTool from '@/model/plugins/tools/CutTool.js';
+import PasteTool from '@/model/plugins/tools/PasteTool.js';
+import DeselectTool from '@/model/plugins/tools/DeselectTool.js';
+import EditTileTool from '@/model/plugins/tools/EditTileTool.js';
 
 /**
  * Editor is the top-level coordinator for the map editor runtime.
@@ -54,6 +63,13 @@ class Editor {
 		this.toolManager.registry.register(new RectTool());
 		this.toolManager.registry.register(new FilledRectTool());
 		this.toolManager.registry.register(new FillTool());
+		this.toolManager.registry.register(new SelectBoxTool());
+		this.toolManager.registry.register(new SelectLassoTool());
+		this.toolManager.registry.register(new CopyTool());
+		this.toolManager.registry.register(new CutTool());
+		this.toolManager.registry.register(new PasteTool());
+		this.toolManager.registry.register(new DeselectTool());
+		this.toolManager.registry.register(new EditTileTool());
 		this.toolManager.registry.register(new VectorLineTool());
 		this.toolManager.registry.register(new VectorRectTool());
 		this.toolManager.registry.register(new VectorPointTool());
@@ -64,6 +80,7 @@ class Editor {
 		this.toolManager.registry.register(new UndoTool());
 		this.toolManager.registry.register(new RedoTool());
 		this.toolManager.registry.register(new ZoomToFitTool());
+		this.toolManager.registry.register(new LinkingTool());
 		this.toolManager.registry.register(new ClearMapTool());
 		/** @type {Record<string, string>} */
 		this.toolHotkeys = Editor.loadToolHotkeys();
@@ -100,14 +117,38 @@ class Editor {
 	}
 
 	static loadToolHotkeys() {
-		if (typeof window === 'undefined' || !window.localStorage) return {};
+		const defaultHotkeys = {
+			'builtin.brush': 'b',
+			'builtin.erase': 'e',
+			'builtin.line': 'l',
+			'builtin.rect': 'u',
+			'builtin.filled_rect': 'r',
+			'builtin.fill': 'f',
+			'builtin.select_box': 'm',
+			'builtin.select_lasso': 'n',
+			'builtin.copy': 'Control+c',
+			'builtin.cut': 'Control+x',
+			'builtin.paste': 'Control+v',
+			'builtin.deselect': 'Control+d',
+			'builtin.edit_tile': 'i',
+			'builtin.vector.edit': 'v',
+			'builtin.vector.delete': 'Backspace',
+			'builtin.vector.join': 'j',
+			'builtin.vector.selectall': 'Control+a',
+			'builtin.history.undo': 'Control+z',
+			'builtin.history.redo': 'Control+y',
+			'builtin.view.zoomfit': '0',
+			'builtin.linking': 'k'
+		};
+
+		if (typeof window === 'undefined' || !window.localStorage) return defaultHotkeys;
 		const raw = window.localStorage.getItem('map_editor_tool_hotkeys');
-		if (!raw) return {};
+		if (!raw) return defaultHotkeys;
 		try {
 			const parsed = JSON.parse(raw);
-			return parsed && typeof parsed === 'object' ? parsed : {};
+			return parsed && typeof parsed === 'object' ? { ...defaultHotkeys, ...parsed } : defaultHotkeys;
 		} catch {
-			return {};
+			return defaultHotkeys;
 		}
 	}
 
@@ -155,6 +196,7 @@ class Editor {
 	 * Notify React that the document has changed.
 	 */
 	notifyChange() {
+		this.document.validate();
 		this.version += 1;
 		this.snapshot = { version: this.version, doc: this.document };
 		this.events.emit('change');

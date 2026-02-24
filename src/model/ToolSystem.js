@@ -146,73 +146,73 @@ class Tool {
 	 * Called when the tool is loaded.
 	 * @param {ToolContext} ctx
 	 */
-	onInit(ctx) {}
+	onInit(ctx) { }
 
 	/**
 	 * Called when the tool becomes active.
 	 * @param {ToolContext} ctx
 	 */
-	onActivate(ctx) {}
+	onActivate(ctx) { }
 
 	/**
 	 * Called when the tool is deactivated.
 	 * @param {ToolContext} ctx
 	 */
-	onDeactivate(ctx) {}
+	onDeactivate(ctx) { }
 
 	/**
 	 * Pointer down handler.
 	 * @param {ToolContext} ctx
 	 * @param {PointerEvent} e
 	 */
-	onPointerDown(ctx, e) {}
+	onPointerDown(ctx, e) { }
 
 	/**
 	 * Pointer move handler.
 	 * @param {ToolContext} ctx
 	 * @param {PointerEvent} e
 	 */
-	onPointerMove(ctx, e) {}
+	onPointerMove(ctx, e) { }
 
 	/**
 	 * Pointer up handler.
 	 * @param {ToolContext} ctx
 	 * @param {PointerEvent} e
 	 */
-	onPointerUp(ctx, e) {}
+	onPointerUp(ctx, e) { }
 
 	/**
 	 * Key down handler.
 	 * @param {ToolContext} ctx
 	 * @param {KeyboardEvent} e
 	 */
-	onKeyDown(ctx, e) {}
+	onKeyDown(ctx, e) { }
 
 	/**
 	 * Key up handler.
 	 * @param {ToolContext} ctx
 	 * @param {KeyboardEvent} e
 	 */
-	onKeyUp(ctx, e) {}
+	onKeyUp(ctx, e) { }
 
 	/**
 	 * Called when selection changes.
 	 * @param {ToolContext} ctx
 	 */
-	onSelectionChanged(ctx) {}
+	onSelectionChanged(ctx) { }
 
 	/**
 	 * Called every tick if enabled.
 	 * @param {ToolContext} ctx
 	 * @param {number} dt
 	 */
-	onTick(ctx, dt) {}
+	onTick(ctx, dt) { }
 
 	/**
 	 * Called when tool is removed/unloaded.
 	 * @param {ToolContext} ctx
 	 */
-	onRemove(ctx) {}
+	onRemove(ctx) { }
 }
 
 /**
@@ -412,5 +412,5 @@ class ToolAPI {
 }
 
 export { ToolManager, ToolRegistry, Tool, ToolMetadata, ToolContext, ToolAPI };
-import { TilePatchEvent, VectorEffectEvent, VectorShapeEvent } from '@/model/History.js';
+import { TilePatchEvent, VectorEffectEvent, VectorShapeEvent, MarkupEvent, LogicUpdateEvent } from '@/model/History.js';
 import { VectorEffectBinding } from '@/model/VectorEffects.js';

@@ -408,26 +408,33 @@ function expandSelectionBySymmetry(ctx, ids) {
 }
 
 function findShapeHandleShape(point, shapes) {
+	// Pass 1: Points (Highest priority)
+	for (let i = shapes.length - 1; i >= 0; i -= 1) {
+		const shape = shapes[i];
+		if (shape.type === 'point') {
+			if (isPointOnPointCross(point, shape)) return shape;
+		}
+	}
+	// Pass 2: Lines & Circles
 	for (let i = shapes.length - 1; i >= 0; i -= 1) {
 		const shape = shapes[i];
 		if (shape.type === 'line') {
 			if (isPointOnHandle(point, shape.a) || isPointOnHandle(point, shape.b)) return shape;
 			if (isPointNearLine(point, shape)) return shape;
 		}
-		if (shape.type === 'point') {
-			if (isPointOnPointCross(point, shape)) return shape;
-		}
 		if (shape.type === 'circle') {
 			const handle = { x: shape.center.x + shape.radius, y: shape.center.y };
 			if (isPointOnHandle(point, handle)) return shape;
 		}
 	}
+	// Pass 3: Rectangles
 	for (let i = shapes.length - 1; i >= 0; i -= 1) {
 		const shape = shapes[i];
 		if (shape.type === 'rect') {
 			const handles = getRectHandles(shape);
 			if (handles.some(handle => isPointOnHandle(point, handle))) return shape;
-			if (isPointOnRectEdge(point, shape)) return shape;
+			const bounds = getShapeBounds(shape);
+			if (bounds && isPointInBounds(point, bounds)) return shape;
 		}
 	}
 	return null;

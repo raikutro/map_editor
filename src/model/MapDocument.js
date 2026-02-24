@@ -111,16 +111,149 @@ class MapDocument {
 		this.floorGrid = resizeLayer(this.floorGrid);
 		this.autoGrid = resizeLayer(this.autoGrid);
 		this.manualGrid = resizeLayer(this.manualGrid);
+
+		// Shift logic metadata coordinates
+		this.logic.shift(offsetX, offsetY, width, height);
+
 		this.meta.width = width;
 		this.meta.height = height;
 	}
 
 	/**
-	 * Validate current document state.
+	 * Validate current document state for logical inconsistencies.
 	 * @returns {ValidationReport}
 	 */
 	validate() {
-		return { valid: true, errors: [] };
+		this.suggestions.clear('validation');
+		const reports = [];
+
+		// 0. Scan for all buttons to detect unlinked ones
+		const width = this.meta.width;
+		const height = this.meta.height;
+		for (let y = 0; y < height; y++) {
+			for (let x = 0; x < width; x++) {
+				if (this.composeTileAt(x, y) === TILE_IDS.BUTTON) {
+					const key = `${x},${y}`;
+					const sw = this.logic.switches[key];
+					if (!sw || !sw.toggle || sw.toggle.length === 0) {
+						this.suggestions.add({
+							id: `button-unlinked-${key}`,
+							title: 'Button with no links',
+							message: `Button at (${x}, ${y}) is not linked to any gates or bombs.`,
+							severity: 'info',
+							scope: 'validation',
+							tileRect: { x, y, width: 1, height: 1 }
+						});
+					}
+				}
+			}
+		}
+
+		// 1. Validate Switches (Inbound & Outbound)
+		for (const key in this.logic.switches) {
+			const [x, y] = key.split(',').map(Number);
+			const tileId = this.composeTileAt(x, y);
+			const sw = this.logic.switches[key];
+
+			// Check if button actually exists
+			if (tileId !== TILE_IDS.BUTTON) {
+				// Automatically fix by deleting the orphaned metadata
+				delete this.logic.switches[key];
+
+				this.suggestions.add({
+					id: `switch-orphaned-fix-${key}`,
+					title: 'Orphaned Switch Removed',
+					message: `Metadata for a switch at (${x}, ${y}) was removed because the button tile no longer exists.`,
+					severity: 'info',
+					scope: 'validation',
+					tileRect: { x, y, width: 1, height: 1 }
+				});
+				continue; // Skip further validation for this deleted entry
+			}
+
+			// Check toggle targets
+			if (sw.toggle) {
+				sw.toggle.forEach((target, i) => {
+					const tx = target.pos.x;
+					const ty = target.pos.y;
+					const targetTileId = this.composeTileAt(tx, ty);
+					const isValidTarget = targetTileId === TILE_IDS.GATE || 
+										targetTileId === TILE_IDS.BOMB ||
+										targetTileId === TILE_IDS.GATE_ON ||
+										targetTileId === TILE_IDS.GATE_OFF ||
+										targetTileId === TILE_IDS.GATE_RED ||
+										targetTileId === TILE_IDS.GATE_BLUE;
+
+					if (!isValidTarget) {
+						this.suggestions.add({
+							id: `switch-bad-target-${key}-${i}`,
+							title: 'Invalid Toggle Target',
+							message: `Switch at (${x}, ${y}) toggles a non-targetable tile at (${tx}, ${ty}).`,
+							severity: 'error',
+							scope: 'validation',
+							tileRect: {
+								x: Math.min(x, tx),
+								y: Math.min(y, ty),
+								width: Math.abs(x - tx) + 1,
+								height: Math.abs(y - ty) + 1
+							}
+						});
+					}
+				});
+			}
+		}
+
+		// 2. Validate Portals
+		for (const key in this.logic.portals) {
+			const [x, y] = key.split(',').map(Number);
+			const tileId = this.composeTileAt(x, y);
+			const portal = this.logic.portals[key];
+			const isPortalTile = tileId === TILE_IDS.PORTAL || 
+								tileId === TILE_IDS.REDPORTAL || 
+								tileId === TILE_IDS.BLUEPORTAL || 
+								tileId === TILE_IDS.EXIT_PORTAL;
+
+			if (!isPortalTile) {
+				// Automatically fix by deleting the orphaned metadata
+				delete this.logic.portals[key];
+
+				this.suggestions.add({
+					id: `portal-orphaned-fix-${key}`,
+					title: 'Orphaned Portal Removed',
+					message: `Metadata for a portal at (${x}, ${y}) was removed because the portal tile no longer exists.`,
+					severity: 'info',
+					scope: 'validation',
+					tileRect: { x, y, width: 1, height: 1 }
+				});
+				continue; // Skip further validation for this deleted entry
+			}
+
+			if (portal.destination) {
+				const dx = portal.destination.x;
+				const dy = portal.destination.y;
+				const destTileId = this.composeTileAt(dx, dy);
+				const isDestPortal = destTileId === TILE_IDS.PORTAL || 
+									destTileId === TILE_IDS.REDPORTAL || 
+									destTileId === TILE_IDS.BLUEPORTAL || 
+									destTileId === TILE_IDS.EXIT_PORTAL;
+
+				if (!isDestPortal) {
+					// Automatically fix by deleting destination
+					delete portal.destination;
+					
+					this.suggestions.add({
+						id: `portal-auto-fix-${key}`,
+						title: 'Broken Link Pruned',
+						message: `The link from portal at (${x}, ${y}) was removed because its destination was no longer a portal.`,
+						severity: 'info',
+						scope: 'validation',
+						tileRect: { x, y, width: 1, height: 1 }
+					});
+				}
+			}
+		}
+
+		return { valid: reports.length === 0, errors: reports };
 	}
 
 	/**
@@ -525,6 +658,7 @@ class SuggestionsBoard {
 	constructor() {
 		/** @type {SuggestionItem[]} */
 		this.items = [];
+		this.hoveredId = null;
 	}
 
 	/**

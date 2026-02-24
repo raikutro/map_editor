@@ -26,6 +26,7 @@ function renderShape(shape) {
 					x2={shape.b.x}
 					y2={shape.b.y}
 					style={shapeStyle}
+					strokeLinecap="round"
 				/>
 			);
 		case 'rect':
