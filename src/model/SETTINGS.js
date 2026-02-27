@@ -119,6 +119,12 @@ const TILE_COORDINATES = {
 const TEXTURE_PACK = 'musclescupgradients';
 const TILE_SPRITE_PATH = `/assets/texturepacks/${TEXTURE_PACK}/tiles.png`;
 const FORTUNATEMAPS_URL = '';
+const TAGPRO_TEST_SERVERS = [
+	{ id: 'dallas', name: 'North America (Dallas)' },
+	{ id: 'sydney', name: 'Oceanic (Sydney)' },
+	{ id: 'paris', name: 'European (Paris)' }
+];
+
 const TILE_SPECIAL_IMAGES = {
 	[TILE_IDS.BOOST]: { src: `/assets/texturepacks/${TEXTURE_PACK}/speedpad.png` },
 	[TILE_IDS.REDBOOST]: { src: `/assets/texturepacks/${TEXTURE_PACK}/speedpadred.png` },
@@ -129,8 +135,6 @@ const TILE_SPECIAL_IMAGES = {
 	[TILE_IDS.BLUEPORTAL]: { src: `/assets/texturepacks/${TEXTURE_PACK}/portalblue.png` }
 };
 
-
-
 export {
 	TILE_IDS,
 	TILE_COLORS,
@@ -139,5 +143,6 @@ export {
 	TEXTURE_PACK,
 	TILE_SPRITE_PATH,
 	FORTUNATEMAPS_URL,
+	TAGPRO_TEST_SERVERS,
 	TILE_SPECIAL_IMAGES
 };

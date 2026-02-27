@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { TILE_COLORS, TILE_IDS, FORTUNATEMAPS_URL } from '@/model/SETTINGS.js';
+import { TILE_COLORS, TILE_IDS, FORTUNATEMAPS_URL, TAGPRO_TEST_SERVERS } from '@/model/SETTINGS.js';
 import '@/main.css'
 
 export default function Menu({
@@ -21,6 +21,7 @@ export default function Menu({
 	const [showStorageModal, setShowStorageModal] = useState(false);
 	const [showFormatModal, setShowFormatModal] = useState(false);
 	const [showFortunateModal, setShowFortunateModal] = useState(false);
+	const [showTestModal, setShowTestModal] = useState(false);
 	const [search, setSearch] = useState('');
 	const [captureToolId, setCaptureToolId] = useState(null);
 	const [metaForm, setMetaForm] = useState({
@@ -240,7 +241,7 @@ export default function Menu({
 					Map
 				</button>
 				<ul className="dropdown-menu">
-					<li><button className="dropdown-item">Test Map</button></li>
+					<li><button className="dropdown-item" onClick={() => setShowTestModal(true)}>Test Map</button></li>
 					<li><button className="dropdown-item" onClick={() => setShowResizeModal(true)}>Resize</button></li>
 					<li><button className="dropdown-item" onClick={() => setShowMetadataModal(true)}>Metadata</button></li>
 				</ul>
@@ -812,6 +813,82 @@ export default function Menu({
 										</button>
 									</div>
 								</div>
+							</div>
+						</div>
+					</div>
+				</div>
+			)}
+			{showTestModal && (
+				<div className="tools-modal-backdrop">
+					<div className="metadata-modal" onClick={(event) => event.stopPropagation()}>
+						<div className="tools-modal-header">
+							<h3>Test Map</h3>
+							<button type="button" className="modal-close" onClick={() => setShowTestModal(false)}>×</button>
+						</div>
+						<div className="metadata-modal-body">
+							<p>Choose a server to start a private test room.</p>
+							<div className="test-server-list">
+								{TAGPRO_TEST_SERVERS.map(server => (
+									<button
+										key={server.id}
+										type="button"
+										className="metadata-save w-100 mb-2 text-start"
+										onClick={async () => {
+											const validation = doc.validateForTest();
+											if (!validation.valid) {
+												alert(validation.message);
+												return;
+											}
+
+											try {
+												const blob = await doc.exportPNG();
+												if (!blob) return;
+
+												const reader = new FileReader();
+												reader.readAsDataURL(blob);
+												reader.onloadend = async () => {
+													const base64withPrefix = reader.result;
+													const base64 = base64withPrefix.split(',')[1];
+
+													const response = await fetch('/testmap', {
+														method: 'POST',
+														headers: {
+															'Content-Type': 'application/json'
+														},
+														body: JSON.stringify({
+															logic: JSON.stringify(doc.exportJSON()),
+															layout: base64,
+															server: server.id
+														})
+													});
+
+													if (!response.ok) {
+														alert('Failed to connect to test server endpoint.');
+														return;
+													}
+
+													const data = await response.json();
+													if (data.url) {
+														const win = window.open(data.url, 'tagpro');
+														if (win) {
+															win.focus();
+															setShowTestModal(false);
+														} else {
+															alert('Please allow pop-ups for this site');
+														}
+													} else {
+														alert('Error: Test could not be started');
+													}
+												};
+											} catch (err) {
+												console.error(err);
+												alert('An error occurred while starting the test.');
+											}
+										}}
+									>
+										{server.name}
+									</button>
+								))}
 							</div>
 						</div>
 					</div>

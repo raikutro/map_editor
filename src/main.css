@@ -331,9 +331,19 @@ html, body {
 	cursor: grabbing;
 }
 
-.resize-preview-hint {
-	color: #a6a6a6;
-	font-size: 0.8rem;
+.test-server-list {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	margin-top: 0.5rem;
+}
+
+.test-server-list .metadata-save {
+	transition: background-color 0.15s ease-in-out;
+}
+
+.test-server-list .metadata-save:hover {
+	background-color: #333;
 }
 
 .form-group {

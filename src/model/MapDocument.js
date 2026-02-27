@@ -251,6 +251,36 @@ class MapDocument {
 	}
 
 	/**
+	 * Validate if the map is testable (has red/blue flags or spawns).
+	 * @returns {{valid: boolean, message: string}}
+	 */
+	validateForTest() {
+		let hasRed = false;
+		let hasBlue = false;
+		
+		const width = this.meta.width;
+		const height = this.meta.height;
+		
+		const redTiles = new Set([TILE_IDS.REDFLAG, TILE_IDS.REDSPAWN, TILE_IDS.REDPOTATO]);
+		const blueTiles = new Set([TILE_IDS.BLUEFLAG, TILE_IDS.BLUESPAWN, TILE_IDS.BLUEPOTATO]);
+		
+		for (let y = 0; y < height; y++) {
+			for (let x = 0; x < width; x++) {
+				const tile = this.composeTileAt(x, y);
+				if (redTiles.has(tile)) hasRed = true;
+				if (blueTiles.has(tile)) hasBlue = true;
+				if (hasRed && hasBlue) break;
+			}
+			if (hasRed && hasBlue) break;
+		}
+		
+		if (!hasRed) return { valid: false, message: 'A map requires a red flag/potato or a red spawn tile to test.' };
+		if (!hasBlue) return { valid: false, message: 'A map requires a blue flag/potato or a blue spawn tile to test.' };
+		
+		return { valid: true, message: 'Valid' };
+	}
+
+	/**
 	 * Export to a TPMV binary (MessagePack + gzip).
 	 * @returns {Uint8Array}
 	 */
