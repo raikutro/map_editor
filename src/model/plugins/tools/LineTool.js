@@ -1,7 +1,7 @@
 import { Tool } from '@/model/ToolSystem.js';
 import { TilePatch } from '@/model/TileGrid.js';
 import { TILE_IDS } from '@/model/SETTINGS.js';
-import { getSymmetryTile, isFlooringTile } from '@/model/tileRules.js';
+import { getSymmetryTile } from '@/model/tileRules.js';
 
 class LineTool extends Tool {
 	constructor() {
@@ -62,7 +62,7 @@ class LineTool extends Tool {
 
 	drawLine(ctx, x0, y0, x1, y1) {
 		const tileId = ctx.doc.currentTileId ?? this.paintTile;
-		const layer = isFlooringTile(tileId) ? 'floor' : 'manual';
+		const layer = 'manual';
 		const points = getLinePoints(x0, y0, x1, y1);
 		const visited = new Set();
 		const width = ctx.doc.meta.width;

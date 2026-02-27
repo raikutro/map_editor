@@ -1,7 +1,7 @@
 import { Tool } from '@/model/ToolSystem.js';
 import { TilePatch } from '@/model/TileGrid.js';
 import { TILE_IDS } from '@/model/SETTINGS.js';
-import { getSymmetryTile, isFlooringTile } from '@/model/tileRules.js';
+import { getSymmetryTile } from '@/model/tileRules.js';
 
 class BrushTool extends Tool {
 	constructor() {
@@ -37,7 +37,7 @@ class BrushTool extends Tool {
 	applyPatchAt(ctx, tileX, tileY, size) {
 		if (size <= 0) return;
 		const tileId = ctx.doc.currentTileId ?? this.paintTile;
-		const layer = isFlooringTile(tileId) ? 'floor' : 'manual';
+		const layer = 'manual';
 		const offset = size === 3 ? 1 : 0;
 		const points = ctx.doc.symmetry.applyToPoint(
 			{ x: tileX, y: tileY },

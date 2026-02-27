@@ -279,7 +279,8 @@ html, body {
 .resize-preview-outer {
 	position: relative;
 	border: 1px solid #3a3a3a;
-	background: rgba(255, 255, 255, 0.03);
+	background: #000;
+	overflow: hidden;
 }
 
 .resize-preview-outer.crop {
@@ -291,8 +292,39 @@ html, body {
 	top: 0;
 	left: 0;
 	border: 2px solid #5cc1ff;
-	background: rgba(92, 193, 255, 0.15);
+	background: rgba(92, 193, 255, 0.1);
 	cursor: grab;
+	background-size: 100% 100%;
+	image-rendering: pixelated;
+	z-index: 2;
+	opacity: 0.75;
+}
+
+.resize-preview-axes {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	z-index: 1;
+}
+
+.resize-preview-axis-v {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 50%;
+	width: 1px;
+	background: rgba(255, 255, 255, 0.2);
+	transform: translateX(-0.5px);
+}
+
+.resize-preview-axis-h {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 50%;
+	height: 1px;
+	background: rgba(255, 255, 255, 0.2);
+	transform: translateY(-0.5px);
 }
 
 .resize-preview-inner:active {

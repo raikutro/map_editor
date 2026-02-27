@@ -1,7 +1,7 @@
 import { Tool } from '@/model/ToolSystem.js';
 import { TilePatch } from '@/model/TileGrid.js';
 import { TILE_IDS } from '@/model/SETTINGS.js';
-import { getSymmetryTile, isFlooringTile } from '@/model/tileRules.js';
+import { getSymmetryTile } from '@/model/tileRules.js';
 
 class FillTool extends Tool {
 	constructor() {
@@ -43,8 +43,8 @@ class FillTool extends Tool {
 		const { width, height } = ctx.doc.meta;
 		if (tileX < 0 || tileY < 0 || tileX >= width || tileY >= height) return;
 		const tileId = ctx.doc.currentTileId ?? this.paintTile;
-		const layer = isFlooringTile(tileId) ? 'floor' : 'manual';
-		const grid = layer === 'floor' ? ctx.doc.floorGrid : ctx.doc.manualGrid;
+		const layer = 'manual';
+		const grid = ctx.doc.manualGrid;
 		const points = ctx.doc.symmetry.applyToPoint({ x: tileX, y: tileY }, width, height);
 		const visited = new Set();
 		ctx.history?.beginBatch('Fill');
@@ -84,8 +84,8 @@ class FillTool extends Tool {
 			return;
 		}
 		const tileId = ctx.doc.currentTileId ?? this.paintTile;
-		const layer = isFlooringTile(tileId) ? 'floor' : 'manual';
-		const grid = layer === 'floor' ? ctx.doc.floorGrid : ctx.doc.manualGrid;
+		const layer = 'manual';
+		const grid = ctx.doc.manualGrid;
 		const points = [];
 		const symPoints = ctx.doc.symmetry.applyToPoint({ x: tileX, y: tileY }, width, height);
 		const seen = new Set();

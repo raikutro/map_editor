@@ -287,22 +287,6 @@ function AppBody() {
 							/>
 						</div>
 					</div>
-					<div className="layer-control input-group">
-						<div className="input-heading input-group-text">
-							Flooring
-						</div>
-						<div className="input-group-text">
-							<input
-								className="form-check-input mt-0"
-								type="checkbox"
-								checked={doc.layerVisibility?.floor !== false}
-								onChange={(event) => {
-									doc.layerVisibility.floor = event.target.checked;
-									editor.notifyChange();
-								}}
-							/>
-						</div>
-					</div>
 				</div>
 				<hr />
 				<div className="input-group">
@@ -327,9 +311,34 @@ function AppBody() {
 						currentTileId={doc.currentTileId}
 						onSelect={(tileId) => {
 							const active = editor.toolManager.active;
-							if (!active || active.metadata?.namespace !== 'builtin.tools.brush') {
-								editor.toolManager.setActive('builtin.brush');
+							const drawingTools = [
+								'builtin.brush',
+								'builtin.brush2x',
+								'builtin.brush3x',
+								'builtin.line',
+								'builtin.rect',
+								'builtin.filled_rect',
+								'builtin.fill'
+							];
+							
+							const isDrawingTool = active && drawingTools.includes(active.metadata.id);
+
+							if (!isDrawingTool) {
+								if (doc.selection.type === 'tiles' && doc.selection.bounds) {
+									const { x: startX, y: startY, width, height } = doc.selection.bounds;
+									editor.history.checkpoint('Palette Batch Update');
+									for (let y = startY; y < startY + height; y++) {
+										for (let x = startX; x < startX + width; x++) {
+											const prev = doc.manualGrid.get(x, y);
+											doc.manualGrid.set(x, y, tileId);
+											doc.updateLogicForTile(x, y, tileId, prev);
+										}
+									}
+								} else {
+									editor.toolManager.setActive('builtin.brush');
+								}
 							}
+							
 							doc.currentTileId = tileId;
 							editor.notifyChange();
 						}}

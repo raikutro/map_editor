@@ -10,7 +10,7 @@ import {
 	SCALED_TILE_SIZE,
 	EDI_SCALE
 } from '@/render/tileCanvasCache.js';
-import { getSymmetryTile, isFlooringTile } from '@/model/tileRules.js';
+import { getSymmetryTile } from '@/model/tileRules.js';
 
 const TILE_SIZE = SCALED_TILE_SIZE;
 const CURSOR_GROW = 2 * EDI_SCALE;
@@ -81,16 +81,7 @@ const MapView = forwardRef(function MapView({ doc, version, onToolPointer, brush
 		canvas.height = size.height;
 		const ctx = canvas.getContext('2d');
 		if (!ctx) return;
-		const drawFloorLayer = () => {
-			for (let y = 0; y < doc.meta.height; y++) {
-				for (let x = 0; x < doc.meta.width; x++) {
-					const tileId = doc.floorGrid.get(x, y) ?? TILE_IDS.BACKGROUND;
-					const tileCanvas = getTileCanvas(tileId, TILE_SIZE);
-					if (!tileCanvas) continue;
-					ctx.drawImage(tileCanvas, x * TILE_SIZE, y * TILE_SIZE);
-				}
-			}
-		};
+
 
 		const drawTilesLayer = () => {
 			const spriteCanvas = getScaledSpriteCanvas();
@@ -144,17 +135,9 @@ const MapView = forwardRef(function MapView({ doc, version, onToolPointer, brush
 
 		const draw = () => {
 			ctx.clearRect(0, 0, size.width, size.height);
-			const floorVisible = doc.layerVisibility?.floor !== false;
 			const tilesVisible = doc.layerVisibility?.manual !== false || doc.layerVisibility?.auto !== false;
-			if (floorVisible) {
-				drawFloorLayer();
-			}
 			if (tilesVisible) {
-				const tilesAlpha = isFlooringTile(doc.currentTileId) ? 0.45 : 1;
-				ctx.save();
-				ctx.globalAlpha = tilesAlpha;
 				drawTilesLayer();
-				ctx.restore();
 			}
 			// grid overlay removed
 		};

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { TILE_COLORS, TILE_IDS } from '@/model/SETTINGS.js';
+import { TILE_COLORS, TILE_IDS, FORTUNATEMAPS_URL } from '@/model/SETTINGS.js';
 import '@/main.css'
 
 export default function Menu({
@@ -42,6 +42,7 @@ export default function Menu({
 	const [storageSearch, setStorageSearch] = useState('');
 	const [fortunateId, setFortunateId] = useState('');
 	const [fortunateUnlisted, setFortunateUnlisted] = useState(false);
+	const [previewImageUrl, setPreviewImageUrl] = useState(null);
 	const hasAutoLoadedRef = useRef(false);
 	const metadataInitRef = useRef(false);
 	const {
@@ -115,13 +116,32 @@ export default function Menu({
 	}, [showMetadataModal]);
 
 	useEffect(() => {
-		if (!showResizeModal || !doc) return;
-		setResizeForm({
-			width: doc.meta?.width || 0,
-			height: doc.meta?.height || 0,
-			offsetX: 0,
-			offsetY: 0
-		});
+		if (showResizeModal && doc) {
+			let url = null;
+			doc.exportPNG().then(blob => {
+				if (blob) {
+					url = URL.createObjectURL(blob);
+					setPreviewImageUrl(url);
+				}
+			});
+			return () => {
+				if (url) {
+					URL.revokeObjectURL(url);
+					setPreviewImageUrl(null);
+				}
+			};
+		}
+	}, [showResizeModal, doc]);
+
+	useEffect(() => {
+		if (!showResizeModal) {
+			setResizeForm({
+				width: doc ? doc.meta.width : 0,
+				height: doc ? doc.meta.height : 0,
+				offsetX: 0,
+				offsetY: 0
+			});
+		}
 	}, [showResizeModal, doc]);
 
 	useEffect(() => {
@@ -478,6 +498,7 @@ export default function Menu({
 									onOffsetChange={(next) => setResizeForm(prev => ({ ...prev, ...next }))}
 									onDragStateChange={setIsDraggingFrame}
 									dragStartRef={dragStartRef}
+									previewImageUrl={previewImageUrl}
 								/>
 							)}
 						</div>
@@ -618,7 +639,8 @@ export default function Menu({
 										onChange={async (event) => {
 											const file = event.target.files?.[0];
 											if (!file || !doc) return;
-											await doc.importPNG(file);
+											await doc.importPNG(file, true);
+											doc.meta.fortunatemapsId = null;
 											editor.notifyChange();
 										}}
 									/>
@@ -635,6 +657,7 @@ export default function Menu({
 											try {
 												const json = JSON.parse(text);
 												doc.importJSON(json);
+												doc.meta.fortunatemapsId = null;
 												editor.notifyChange();
 											} catch {
 												// ignore invalid JSON
@@ -699,9 +722,35 @@ export default function Menu({
 										<button
 											type="button"
 											className="metadata-save w-100 mt-2"
-											onClick={() => {
-												// TODO: implement FortunateMaps import
-										}}
+											onClick={async () => {
+												if (!fortunateId || !doc) return;
+												try {
+													const mapID = fortunateId.trim();
+													const pngRes = await fetch(`${FORTUNATEMAPS_URL}/png/${mapID}.png`);
+													const jsonRes = await fetch(`${FORTUNATEMAPS_URL}/json/${mapID}.json`);
+													
+													if (!pngRes.ok || !jsonRes.ok) {
+														alert('Failed to fetch map data from FortunateMaps.');
+														return;
+													}
+													
+													const pngBlob = await pngRes.blob();
+													const json = await jsonRes.json();
+													
+													// Use the newly implemented loadFromTagPro method if it's there,
+													// otherwise manually import.
+													// I'll check if I should add it to MapDocument first.
+													await doc.importPNG(pngBlob, true);
+													doc.importJSON(json);
+													doc.meta.fortunatemapsId = Number(mapID);
+													editor.notifyChange();
+													setShowFortunateModal(false);
+													setFortunateId('');
+												} catch (err) {
+													console.error(err);
+													alert('An error occurred while importing the map.');
+												}
+											}}
 										>
 											Import by ID
 										</button>
@@ -725,8 +774,44 @@ export default function Menu({
 										<button
 											type="button"
 											className="metadata-save w-100"
-											onClick={() => {
-												// TODO: implement FortunateMaps export
+											onClick={async () => {
+												if (!doc) return;
+												try {
+													const blob = await doc.exportPNG();
+													if (!blob) return;
+													
+													const reader = new FileReader();
+													reader.readAsDataURL(blob);
+													reader.onloadend = async () => {
+														const base64withPrefix = reader.result;
+														const base64 = base64withPrefix.split(',')[1];
+														
+														const response = await fetch(`${FORTUNATEMAPS_URL}/upload_map`, {
+															method: 'POST',
+															headers: {
+																'Content-Type': 'application/json'
+															},
+															body: JSON.stringify({
+																layout: base64,
+																logic: JSON.stringify(doc.exportJSON(), null, 2),
+																unlisted: fortunateUnlisted,
+																sourceMapID: doc.meta.fortunatemapsId || 0
+															})
+														});
+														
+														const data = await response.json();
+														if (data.err) {
+															alert(`Error: ${data.err}`);
+														} else if (data.id) {
+															alert('Map uploaded successfully!');
+															window.open(`${FORTUNATEMAPS_URL}/map/${data.id}`, '_blank');
+															setShowFortunateModal(false);
+														}
+													};
+												} catch (err) {
+													console.error(err);
+													alert('An error occurred while uploading the map.');
+												}
 											}}
 										>
 											Export to FortunateMaps
@@ -981,7 +1066,8 @@ function ResizePreview({
 	offsetY,
 	onOffsetChange,
 	onDragStateChange,
-	dragStartRef
+	dragStartRef,
+	previewImageUrl
 }) {
 	const maxW = Math.max(newWidth, currentWidth);
 	const maxH = Math.max(newHeight, currentHeight);
@@ -1028,12 +1114,17 @@ function ResizePreview({
 				className={`resize-preview-outer ${isCropping ? 'crop' : ''}`}
 				style={{ width: `${outerW}px`, height: `${outerH}px` }}
 			>
+				<div className="resize-preview-axes">
+					<div className="resize-preview-axis-v" />
+					<div className="resize-preview-axis-h" />
+				</div>
 				<div
 					className="resize-preview-inner"
 					style={{
 						width: `${innerW}px`,
 						height: `${innerH}px`,
-						transform: `translate(${offsetX * scale}px, ${offsetY * scale}px)`
+						transform: `translate(${offsetX * scale}px, ${offsetY * scale}px)`,
+						backgroundImage: previewImageUrl ? `url(${previewImageUrl})` : 'none'
 					}}
 					onPointerDown={handlePointerDown}
 				/>

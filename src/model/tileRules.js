@@ -1,13 +1,5 @@
 import { TILE_IDS } from '@/model/SETTINGS.js';
 
-const FLOORING_TILE_IDS = new Set([
-	TILE_IDS.FLOOR,
-	TILE_IDS.BACKGROUND,
-	TILE_IDS.REDTEAMTILE,
-	TILE_IDS.BLUETEAMTILE,
-	TILE_IDS.YELLOWTEAMTILE
-]);
-
 const SYMMETRY_OPPOSITES = new Map([
 	[TILE_IDS.REDFLAG, TILE_IDS.BLUEFLAG],
 	[TILE_IDS.BLUEFLAG, TILE_IDS.REDFLAG],
@@ -26,10 +18,6 @@ const SYMMETRY_OPPOSITES = new Map([
 	[TILE_IDS.REDPOTATO, TILE_IDS.BLUEPOTATO],
 	[TILE_IDS.BLUEPOTATO, TILE_IDS.REDPOTATO]
 ]);
-
-function isFlooringTile(tileId) {
-	return FLOORING_TILE_IDS.has(tileId);
-}
 
 function getSymmetryTile(tileId, mode) {
 	if (mode === 'rotational') {
@@ -53,4 +41,4 @@ function getSymmetryTile(tileId, mode) {
 	return SYMMETRY_OPPOSITES.get(tileId) ?? tileId;
 }
 
-export { FLOORING_TILE_IDS, isFlooringTile, getSymmetryTile };
+export { getSymmetryTile };

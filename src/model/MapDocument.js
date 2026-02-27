@@ -6,7 +6,6 @@ import { LogicDocument } from '@/model/LogicDocument.js';
 import { packTPMV, unpackTPMV } from '@/model/TPMVSchema.js';
 
 const LAYER_TYPES = {
-	FLOOR: 'floor',
 	AUTO: 'auto',
 	MANUAL: 'manual'
 };
@@ -40,9 +39,8 @@ class MapDocument {
 		this.meta = new MapMeta();
 		this.meta.width = width;
 		this.meta.height = height;
-		/** @type {TileGrid} */
-		this.floorGrid = new TileGrid(width, height, LAYER_TYPES.FLOOR);
-		this.floorGrid.fill({ x: 0, y: 0, width, height }, TILE_IDS.FLOOR);
+		this.meta.width = width;
+		this.meta.height = height;
 		/** @type {TileGrid} */
 		this.autoGrid = new TileGrid(width, height, LAYER_TYPES.AUTO);
 		/** @type {TileGrid} */
@@ -57,8 +55,8 @@ class MapDocument {
 		this.selection = new Selection();
 		/** @type {number} */
 		this.currentTileId = TILE_IDS.WALL;
-		/** @type {{floor:boolean, manual:boolean, auto:boolean, vector:boolean}} */
-		this.layerVisibility = { floor: true, manual: true, auto: true, vector: true };
+		/** @type {{manual:boolean, auto:boolean, vector:boolean}} */
+		this.layerVisibility = { manual: true, auto: true, vector: true };
 		/** @type {SuggestionsBoard} */
 		this.suggestions = new SuggestionsBoard();
 		/** @type {SymmetrySettings} */
@@ -95,9 +93,6 @@ class MapDocument {
 		const oldHeight = this.meta.height;
 		const resizeLayer = (grid) => {
 			const next = new TileGrid(width, height, grid.type);
-			if (grid.type === 'floor') {
-				next.fill({ x: 0, y: 0, width, height }, TILE_IDS.FLOOR);
-			}
 			for (let y = 0; y < oldHeight; y++) {
 				for (let x = 0; x < oldWidth; x++) {
 					const nx = x + offsetX;
@@ -108,7 +103,6 @@ class MapDocument {
 			}
 			return next;
 		};
-		this.floorGrid = resizeLayer(this.floorGrid);
 		this.autoGrid = resizeLayer(this.autoGrid);
 		this.manualGrid = resizeLayer(this.manualGrid);
 
@@ -324,10 +318,10 @@ class MapDocument {
 	 * Import a TagPro PNG into the tile layers.
 	 * Unknown tiles map to background and generate suggestions.
 	 * @param {Blob|ImageData|HTMLImageElement|ImageBitmap} source
+	 * @param {boolean} [autoResize=false]
 	 * @returns {Promise<void>}
 	 */
-	async importPNG(source) {
-		const { width, height } = this.meta;
+	async importPNG(source, autoResize = false) {
 		let imageData = null;
 		if (source instanceof ImageData) {
 			imageData = source;
@@ -345,18 +339,31 @@ class MapDocument {
 		}
 		if (!imageData) return;
 
-		if (imageData.width !== width || imageData.height !== height) {
-			this.suggestions.add({
-				id: 'import-png-size-mismatch',
-				title: 'PNG size mismatch',
-				message: `PNG is ${imageData.width}x${imageData.height}, map is ${width}x${height}.`,
-				severity: 'error',
-				scope: 'import'
-			});
-			return;
+		const { width: imgWidth, height: imgHeight } = imageData;
+
+		if (imgWidth !== this.meta.width || imgHeight !== this.meta.height) {
+			if (autoResize) {
+				this.resizeMap(imgWidth, imgHeight, 0, 0);
+			} else {
+				this.suggestions.add({
+					id: 'import-png-size-mismatch',
+					title: 'PNG size mismatch',
+					message: `PNG is ${imgWidth}x${imgHeight}, map is ${this.meta.width}x${this.meta.height}.`,
+					severity: 'error',
+					scope: 'import'
+				});
+				return;
+			}
 		}
 
 		const data = imageData.data;
+		const width = this.meta.width;
+		const height = this.meta.height;
+		
+		// Clear manual grid if we are doing a full import replacement
+		// (optional, but usually desired for full PNG import)
+		// For now we just overwrite.
+
 		for (let y = 0; y < height; y++) {
 			for (let x = 0; x < width; x++) {
 				const idx = (y * width + x) * 4;
@@ -385,7 +392,6 @@ class MapDocument {
 			id: this.id,
 			meta: { ...this.meta },
 			layers: {
-				floor: this.floorGrid.toSerializable(),
 				auto: this.autoGrid.toSerializable(),
 				manual: this.manualGrid.toSerializable()
 			},
@@ -405,9 +411,33 @@ class MapDocument {
 		const height = data?.meta?.height ?? DEFAULTS.MAP_DIMENSIONS.y;
 		const doc = new MapDocument(width, height);
 		Object.assign(doc.meta, data.meta || {});
-		if (data.layers?.floor) doc.floorGrid = TileGrid.fromSerializable(data.layers.floor);
+
+		// Migration: Merge exists floor layer into manual
+		if (data.layers?.floor) {
+			const floorGrid = TileGrid.fromSerializable(data.layers.floor);
+			for (let y = 0; y < height; y++) {
+				for (let x = 0; x < width; x++) {
+					const floorTile = floorGrid.get(x, y);
+					if (floorTile && floorTile !== TILE_IDS.BACKGROUND) {
+						doc.manualGrid.set(x, y, floorTile);
+					}
+				}
+			}
+		}
+
 		if (data.layers?.auto) doc.autoGrid = TileGrid.fromSerializable(data.layers.auto);
-		if (data.layers?.manual) doc.manualGrid = TileGrid.fromSerializable(data.layers.manual);
+		if (data.layers?.manual) {
+			const manualGrid = TileGrid.fromSerializable(data.layers.manual);
+			// Apply manual tiles over the migrated floor tiles
+			for (let y = 0; y < height; y++) {
+				for (let x = 0; x < width; x++) {
+					const manualTile = manualGrid.get(x, y);
+					if (manualTile && manualTile !== TILE_IDS.BACKGROUND) {
+						doc.manualGrid.set(x, y, manualTile);
+					}
+				}
+			}
+		}
 		if (data.logic) doc.logic.fromJSON(data.logic);
 		if (data.vector) doc.vectorScene.fromSerializable(data.vector);
 		if (data.symmetry) Object.assign(doc.symmetry, data.symmetry);
@@ -431,7 +461,6 @@ class MapDocument {
 	 * @returns {number}
 	 */
 	composeTileAt(x, y) {
-		const floor = this.floorGrid.get(x, y);
 		const auto = this.autoGrid.get(x, y);
 		const manual = this.manualGrid.get(x, y);
 		const normalize = (tileId) => {
@@ -444,7 +473,6 @@ class MapDocument {
 		};
 		if (manual && manual !== TILE_IDS.BACKGROUND) return normalize(manual);
 		if (auto && auto !== TILE_IDS.BACKGROUND) return normalize(auto);
-		if (floor && floor !== TILE_IDS.BACKGROUND) return normalize(floor);
 		return TILE_IDS.BACKGROUND;
 	}
 
@@ -535,6 +563,8 @@ class MapMeta {
 		this.createdAt = new Date(0);
 		/** @type {Date} */
 		this.updatedAt = new Date(0);
+		/** @type {number|null} */
+		this.fortunatemapsId = null;
 	}
 }
 

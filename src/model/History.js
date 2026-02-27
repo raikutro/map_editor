@@ -289,7 +289,6 @@ class MarkupEvent extends Event {
  */
 function resolveLayer(doc, layer) {
 	if (!doc) return null;
-	if (layer === 'floor') return doc.floorGrid;
 	if (layer === 'auto') return doc.autoGrid;
 	if (layer === 'manual') return doc.manualGrid;
 	return null;

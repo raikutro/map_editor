@@ -118,6 +118,7 @@ const TILE_COORDINATES = {
 
 const TEXTURE_PACK = 'musclescupgradients';
 const TILE_SPRITE_PATH = `/assets/texturepacks/${TEXTURE_PACK}/tiles.png`;
+const FORTUNATEMAPS_URL = '';
 const TILE_SPECIAL_IMAGES = {
 	[TILE_IDS.BOOST]: { src: `/assets/texturepacks/${TEXTURE_PACK}/speedpad.png` },
 	[TILE_IDS.REDBOOST]: { src: `/assets/texturepacks/${TEXTURE_PACK}/speedpadred.png` },
@@ -137,5 +138,6 @@ export {
 	TILE_COORDINATES,
 	TEXTURE_PACK,
 	TILE_SPRITE_PATH,
+	FORTUNATEMAPS_URL,
 	TILE_SPECIAL_IMAGES
 };
