@@ -324,19 +324,7 @@ function AppBody() {
 							const isDrawingTool = active && drawingTools.includes(active.metadata.id);
 
 							if (!isDrawingTool) {
-								if (doc.selection.type === 'tiles' && doc.selection.bounds) {
-									const { x: startX, y: startY, width, height } = doc.selection.bounds;
-									editor.history.checkpoint('Palette Batch Update');
-									for (let y = startY; y < startY + height; y++) {
-										for (let x = startX; x < startX + width; x++) {
-											const prev = doc.manualGrid.get(x, y);
-											doc.manualGrid.set(x, y, tileId);
-											doc.updateLogicForTile(x, y, tileId, prev);
-										}
-									}
-								} else {
-									editor.toolManager.setActive('builtin.brush');
-								}
+								editor.toolManager.setActive('builtin.brush');
 							}
 							
 							doc.currentTileId = tileId;

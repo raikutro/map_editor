@@ -759,17 +759,11 @@ export default function Menu({
 								<div className="col-6">
 									<div className="format-section">
 										<h4>Export</h4>
-										<div className="input-group mb-2">
-											<div className="input-group-text">
-												<input
-													className="form-check-input mt-0"
-													type="checkbox"
-													checked={fortunateUnlisted}
-													onChange={(e) => setFortunateUnlisted(e.target.checked)}
-													aria-label="Checkbox for following text input"
-												/>
-											</div>
-											<input type="text" className="form-control bg-transparent" value="Unlisted?" disabled />
+										<div className="mb-2">
+											<label>
+												<input type="checkbox" checked={fortunateUnlisted} onChange={(e) => setFortunateUnlisted(e.target.checked)} aria-label="Unlisted?" />
+												<span className="ms-2">Unlisted?</span>
+											</label>
 										</div>
 										<button
 											type="button"
