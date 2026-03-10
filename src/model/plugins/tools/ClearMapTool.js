@@ -20,12 +20,6 @@ class ClearMapTool extends Tool {
 		const { width, height } = ctx.doc.meta;
 		if (width <= 0 || height <= 0) return;
 		ctx.history?.beginBatch('Clear Map');
-		const floorPatch = new TilePatch();
-		floorPatch.rect = { x: 0, y: 0, width, height };
-		floorPatch.data = new Uint16Array(width * height);
-		floorPatch.data.fill(TILE_IDS.FLOOR);
-		ctx.api.applyTilePatch('floor', floorPatch);
-
 		const clearPatch = new TilePatch();
 		clearPatch.rect = { x: 0, y: 0, width, height };
 		clearPatch.data = new Uint16Array(width * height);

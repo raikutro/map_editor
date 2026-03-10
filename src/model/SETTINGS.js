@@ -63,6 +63,8 @@ const TILE_COLORS = {
 	[TILE_IDS.REDSPAWN]: { red: 155, green: 0, blue: 0, alpha: 255 }, // Red Spawn Tile (9B0000)
 	[TILE_IDS.BLUESPAWN]: { red: 0, green: 0, blue: 155, alpha: 255 }, // Blue Spawn Tile (00009B)
 	[TILE_IDS.PORTAL]: { red: 202, green: 192, blue: 0, alpha: 255}, // Portal (CAC000)
+	[TILE_IDS.REDPORTAL]: { red: 204, green: 51, blue: 0, alpha: 255 }, // Red Portal (CC3300)
+	[TILE_IDS.BLUEPORTAL]: { red: 0, green: 102, blue: 204, alpha: 255 }, // Blue Portal (0066CC)
 	[TILE_IDS.REDBOOST]: { red: 255, green: 115, blue: 115, alpha: 255 }, // Red Boost (FF7373)
 	[TILE_IDS.BLUEBOOST]: { red: 115, green: 115, blue: 255, alpha: 255 }, // Blue Boost (7373FF)
 	[TILE_IDS.EXIT_PORTAL]: { red: 202, green: 192, blue: 0, alpha: 255}, // Exit Portal (same as portal)
@@ -71,10 +73,10 @@ const TILE_COLORS = {
 	[TILE_IDS.GATE_RED]: { red: 0, green: 117, blue: 0, alpha: 255 }, // Gate - Default Red
 	[TILE_IDS.GATE_BLUE]: { red: 0, green: 117, blue: 0, alpha: 255 }, // Gate - Default Blue
 	[TILE_IDS.MARSBALL]: { red: 0, green: 0, blue: 0, alpha: 255 }, // Marsball (logic-only)
-	[TILE_IDS.TLWALL]: { red: 128, green: 112, blue: 64, alpha: 255 }, // 45° wall ◣ (807040)
-	[TILE_IDS.TRWALL]: { red: 64, green: 128, blue: 80, alpha: 255 }, // 135° wall ◤ (408050)
-	[TILE_IDS.BLWALL]: { red: 64, green: 80, blue: 128, alpha: 255 }, // 225° wall ◥ (405080)
-	[TILE_IDS.BRWALL]: { red: 128, green: 64, blue: 112, alpha: 255 }, // 315° wall ◢ (804070)
+	[TILE_IDS.TLWALL]: { red: 64, green: 128, blue: 80, alpha: 255 },  // 45° wall ◣ (807040)
+	[TILE_IDS.TRWALL]: { red: 64, green: 80, blue: 128, alpha: 255 },  // 135° wall ◤ (408050)
+	[TILE_IDS.BLWALL]: { red: 128, green: 112, blue: 64, alpha: 255 }, // 225° wall ◥ (405080)
+	[TILE_IDS.BRWALL]: { red: 128, green: 64, blue: 112, alpha: 255 },  // 315° wall ◢ (804070)
 	[TILE_IDS.REDPOTATO]: { red: 255, green: 128, blue: 128, alpha: 255 }, // Red Potato (FF8080)
 	[TILE_IDS.BLUEPOTATO]: { red: 128, green: 128, blue: 255, alpha: 255 }, // Blue Potato (8080FF)
 	[TILE_IDS.YELLOWPOTATO]: { red: 101, green: 101, blue: 0, alpha: 255 }, // Yellow Potato (656500)
@@ -117,7 +119,7 @@ const TILE_COORDINATES = {
 };
 
 const TEXTURE_PACK = 'musclescupgradients';
-const TILE_SPRITE_PATH = `/assets/texturepacks/${TEXTURE_PACK}/tiles.png`;
+const TILE_SPRITE_PATH = `./assets/texturepacks/${TEXTURE_PACK}/tiles.png`;
 const FORTUNATEMAPS_URL = '';
 const TAGPRO_TEST_SERVERS = [
 	{ id: 'dallas', name: 'North America (Dallas)' },
@@ -126,13 +128,13 @@ const TAGPRO_TEST_SERVERS = [
 ];
 
 const TILE_SPECIAL_IMAGES = {
-	[TILE_IDS.BOOST]: { src: `/assets/texturepacks/${TEXTURE_PACK}/speedpad.png` },
-	[TILE_IDS.REDBOOST]: { src: `/assets/texturepacks/${TEXTURE_PACK}/speedpadred.png` },
-	[TILE_IDS.BLUEBOOST]: { src: `/assets/texturepacks/${TEXTURE_PACK}/speedpadblue.png` },
-	[TILE_IDS.PORTAL]: { src: `/assets/texturepacks/${TEXTURE_PACK}/portal.png`, sx: 0, sy: 0, sw: 40, sh: 40 },
-	[TILE_IDS.EXIT_PORTAL]: { src: `/assets/texturepacks/${TEXTURE_PACK}/portal.png`, sx: 160, sy: 0, sw: 40, sh: 40 },
-	[TILE_IDS.REDPORTAL]: { src: `/assets/texturepacks/${TEXTURE_PACK}/portalred.png` },
-	[TILE_IDS.BLUEPORTAL]: { src: `/assets/texturepacks/${TEXTURE_PACK}/portalblue.png` }
+	[TILE_IDS.BOOST]: { src: `./assets/texturepacks/${TEXTURE_PACK}/speedpad.png` },
+	[TILE_IDS.REDBOOST]: { src: `./assets/texturepacks/${TEXTURE_PACK}/speedpadred.png` },
+	[TILE_IDS.BLUEBOOST]: { src: `./assets/texturepacks/${TEXTURE_PACK}/speedpadblue.png` },
+	[TILE_IDS.PORTAL]: { src: `./assets/texturepacks/${TEXTURE_PACK}/portal.png`, sx: 0, sy: 0, sw: 40, sh: 40 },
+	[TILE_IDS.EXIT_PORTAL]: { src: `./assets/texturepacks/${TEXTURE_PACK}/portal.png`, sx: 160, sy: 0, sw: 40, sh: 40 },
+	[TILE_IDS.REDPORTAL]: { src: `./assets/texturepacks/${TEXTURE_PACK}/portalred.png` },
+	[TILE_IDS.BLUEPORTAL]: { src: `./assets/texturepacks/${TEXTURE_PACK}/portalblue.png` }
 };
 
 export {

@@ -286,7 +286,7 @@ class ToolAPI {
 	applyTilePatch(layer, patch) {
 		if (!this.editor?.document?.history) return;
 		const doc = this.editor.document;
-		const grid = layer === 'floor' ? doc.floorGrid : layer === 'auto' ? doc.autoGrid : doc.manualGrid;
+		const grid = layer === 'auto' ? doc.autoGrid : doc.manualGrid;
 		const before = grid.cloneRegion(patch.rect);
 		const event = new TilePatchEvent();
 		event.layer = layer;

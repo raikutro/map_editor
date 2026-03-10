@@ -13,8 +13,8 @@ const scaledSpecialCanvases = new Map();
 const spriteImage = new Image();
 spriteImage.src = TILE_SPRITE_PATH;
 
-const CLASSIC_SPRITE_PATH = '/assets/texturepacks/classic/tiles.png';
-const CLASSIC_GRAVITY_PATH = '/assets/texturepacks/classic/gravitywell.png';
+const CLASSIC_SPRITE_PATH = './assets/texturepacks/classic/tiles.png';
+const CLASSIC_GRAVITY_PATH = './assets/texturepacks/classic/gravitywell.png';
 const classicSpriteImage = new Image();
 classicSpriteImage.src = CLASSIC_SPRITE_PATH;
 const classicGravityImage = new Image();
