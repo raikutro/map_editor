@@ -9,7 +9,6 @@ lerna-debug.log*
 
 LEGACY_EDITOR
 node_modules
-dist
 dist-ssr
 *.local
 
